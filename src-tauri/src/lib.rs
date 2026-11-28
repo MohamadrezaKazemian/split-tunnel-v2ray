@@ -1,3 +1,4 @@
+pub mod diagnostics;
 pub mod engine;
 pub mod ping;
 pub mod privileged_helper;

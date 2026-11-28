@@ -10,6 +10,7 @@
     "ping:config": "tsx scripts/ping-config.ts",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:windows": "pnpm setup:engine && pnpm tauri build --bundles nsis",
     "tauri": "node scripts/tauri.mjs",
     "setup:engine": "node scripts/setup-engine.mjs",
     "lint": "eslint src tests scripts --max-warnings 0"

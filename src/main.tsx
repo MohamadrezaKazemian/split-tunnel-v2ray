@@ -14,6 +14,8 @@ import './style.css';
 type Data = { profiles: Profile[]; active: number; apps: SelectedApp[]; binary: string; mode: TunnelMode; level: 'trace'|'debug'|'info'|'warn'|'error'|'fatal'|'panic'; autoUpdateCheck: boolean; theme: 'classic'|'modern' };
 type AvailableUpdate = {version:string; notes:string; kind:string; command:string|null};
 type Event = {status:string; logs:string[]};
+type Diagnostic = {mode:TunnelMode; ruleCount:number; binary:string|null; lines:string[]; running:boolean};
+type TunnelProbe = {outcome:string; detail:string};
 const initial: Data = { profiles: [], active: 0, apps: [], binary: '', mode:'inclusive', level:'info', autoUpdateCheck:true, theme:'classic' };
 function App() {
   const [data, setData] = useState<Data>(initial), [loaded, setLoaded] = useState(false);
@@ -21,6 +23,8 @@ function App() {
   const [status, setStatus] = useState('disconnected'), [error, setError] = useState(''), [link, setLink] = useState('');
   const [installed, setInstalled] = useState<InstalledApp[]|null>(null), [loadingInstalled, setLoadingInstalled] = useState(false);
   const [logs, setLogs] = useState<string[]>([]), [running, setRunning] = useState<RunningApp[]>([]), [showRunning, setShowRunning] = useState(false), [includeSensitive, setIncludeSensitive] = useState(false);
+  const [diagnostic, setDiagnostic] = useState<Diagnostic|null>(null);
+  const diagnosticRun = useRef(0);
   const [pings, setPings] = useState<Record<number, PingResult>>({}), [pinging, setPinging] = useState<Set<number>>(new Set()), [pingProgress, setPingProgress] = useState<{done:number;total:number}|null>(null), [livePing, setLivePing] = useState<PingMeasurement>();
   const [availableUpdate, setAvailableUpdate] = useState<AvailableUpdate|null>(null), [checkingUpdate, setCheckingUpdate] = useState(false), [installingUpdate, setInstallingUpdate] = useState(false), [updateMessage, setUpdateMessage] = useState('');
   const last = useRef(Promise.resolve());
@@ -84,10 +88,26 @@ function App() {
   const browse = async () => { try { const selected = await open({multiple:false, directory:false}); if (typeof selected === 'string') { const app = await invoke<InstalledApp>('resolve_app', {path:selected}); if (app.sandbox && !app.matchDir && /[\\/](flatpak|snap)$/i.test(app.path)) throw new Error('This launcher uses a shared sandbox executable; choose the application executable directly.'); addApp(appRule(app) ?? pathRule(app)); } } catch(e) { setError(String(e)); } };
   const browseEngine = async () => { const selected = await open({multiple:false, directory:false}); if (typeof selected === 'string') update({binary:selected}); };
   const toggle = async () => { setError(''); try {
-    if (status === 'connected') { await invoke('disconnect'); return; }
+    if (status === 'connected') { diagnosticRun.current++; setDiagnostic(d => d?.running ? {...d, running:false, lines:[...d.lines, 'Checks interrupted by disconnect.']} : d); await invoke('disconnect'); return; }
     const profile = data.profiles[data.active]; if (!profile) throw new Error('Add and select a configuration.');
+    const run = ++diagnosticRun.current;
+    const snapshot = {mode:data.mode, ruleCount:data.apps.length, binary:data.binary || null};
+    setDiagnostic({...snapshot, running:true, lines:[`Startup checks: ${new Date().toISOString()}`, `Mode: ${snapshot.mode}; selected rules: ${snapshot.ruleCount}`, 'Starting engine and TUN...']});
     setLogs([]); setStatus('connecting');
-    await invoke('connect', { binary:data.binary || null, config:generateConfig({proxy:profile.outbound, apps:data.apps, mode:data.mode, logLevel:data.level, running}) });
+    try {
+      await invoke('connect', { binary:snapshot.binary, config:generateConfig({proxy:profile.outbound, apps:data.apps, mode:snapshot.mode, logLevel:data.level, running}) });
+    } catch (e) {
+      if (diagnosticRun.current === run) setDiagnostic(d => d && {...d, running:false, lines:[...d.lines, `Engine startup failed: ${String(e)}`]});
+      throw e;
+    }
+    if (diagnosticRun.current !== run) return;
+    setDiagnostic(d => d && {...d, lines:[...d.lines, 'Engine started. Checking proxy and network path...']});
+    void Promise.allSettled([invoke<PingMeasurement>('active_ping'), invoke<TunnelProbe>('probe_tunnel', {mode:snapshot.mode})]).then(([proxy, tunnel]) => {
+      if (diagnosticRun.current !== run) return;
+      const proxyLine = proxy.status === 'fulfilled' ? proxy.value.kind === 'ms' ? `Proxy HTTPS check: passed (${proxy.value.ms} ms).` : 'Proxy HTTPS check: failed or timed out. This test does not use the TUN.' : 'Proxy HTTPS check: unavailable.';
+      const tunnelLine = tunnel.status === 'fulfilled' ? `TUN network check: ${tunnel.value.outcome}. ${tunnel.value.detail}` : 'TUN network check: unavailable.';
+      setDiagnostic(d => d && {...d, running:false, lines:[...d.lines, proxyLine, tunnelLine]});
+    });
   } catch(e) { setStatus(`failed: ${String(e)}`); setError(String(e)); } };
   const showInstalled = async () => { setLoadingInstalled(true); try { setInstalled(await invoke<InstalledApp[]>('installed_apps')); } catch(e) { setError(String(e)); } finally { setLoadingInstalled(false); } };
   const showProcesses = async () => { try { setRunning(await invoke<RunningApp[]>('running_apps', {binary:data.binary || null})); setShowRunning(true); } catch(e) { setError(String(e)); } };
@@ -101,6 +121,10 @@ function App() {
     const text = await invoke<string>('prepare_log_export', {data:logData()});
     await navigator.clipboard.writeText(text);
   } catch (e) { setError(`Could not copy log: ${String(e)}`); } };
+  const exportDiagnostics = async () => { if (!diagnostic) return; try {
+    const path = await save({defaultPath:`split-tunnel-diagnostics-${new Date().toISOString().slice(0, 10)}.txt`, filters:[{name:'Text', extensions:['txt']}]});
+    if (path) await invoke('export_log', {path, data:{...diagnostic, logs:diagnostic.lines, includeSensitive:false}});
+  } catch (e) { setError(`Could not export diagnostics: ${String(e)}`); } };
   useEffect(() => { const off = listen('export-log-request', () => { void exportLogs(); }); return () => { void off.then(f => f()); }; }, [data, logs, includeSensitive]);
   const rank: Record<string, number> = {trace:0,debug:1,info:2,warn:3,error:4,fatal:5,panic:6};
   const visible = logs.filter(line => { const level = line.match(/\b(TRACE|DEBUG|INFO|WARN|ERROR|FATAL|PANIC)\b/i)?.[1].toLowerCase(); return !level || rank[level] >= rank[data.level]; });
@@ -117,6 +141,7 @@ function App() {
       {data.apps.length === 0 ? <div className="empty">No applications selected</div> : <ul>{data.apps.map((a,i)=><li key={i}><span title={a.pattern}>{a.label}<small>{a.kind} · {running.filter(p => matchesRule(a,p)).length} live matches · {a.pattern}</small></span><div className="row"><button className="text" onClick={()=>editApp(i)}>Edit</button><button className="text" onClick={()=>update({apps:data.apps.filter((_,j)=>i!==j)})}>Remove</button></div></li>)}</ul>}
     </section>}</>}
     {error && <div className="error" role="alert">{error}</div>}
+    {diagnostic && <section aria-live="polite"><div className="section-title"><div><h2>Connection checks{diagnostic.running ? ' (running)' : ''}</h2><p>Results apply to this connection attempt.</p></div><button onClick={() => void exportDiagnostics()}>Export checks</button></div><pre>{diagnostic.lines.join('\n')}</pre></section>}
     <button className="connect" disabled={status==='connecting' || installingUpdate} onClick={toggle}>{status === 'connected' ? 'Disconnect' : status === 'connecting' ? 'Connecting…' : 'Connect'}</button>
     {tab === 'settings' && <section><h2>Settings</h2><div className="settings"><label>Theme<select value={data.theme} onChange={e=>update({theme:e.target.value as Data['theme']})}><option value="classic">Classic</option><option value="modern">Modern</option></select></label><label>Tunnel mode<select value={data.mode} onChange={e=>update({mode:e.target.value as TunnelMode})}><option value="inclusive">Selected apps only</option><option value="exclusive">All except selected</option><option value="whole">Whole system</option></select></label><label>Log level<select value={data.level} onChange={e=>update({level:e.target.value as Data['level']})}>{['trace','debug','info','warn','error','fatal','panic'].map(x=><option key={x}>{x}</option>)}</select></label><label className="check-setting"><input type="checkbox" checked={data.autoUpdateCheck} onChange={e=>update({autoUpdateCheck:e.target.checked})}/> Check for updates on startup</label><div><button onClick={() => void checkUpdates(true)} disabled={checkingUpdate}>{checkingUpdate ? 'Checking…' : 'Check for updates'}</button></div><details className="advanced"><summary>Advanced</summary><label>Engine override (optional)<div className="row"><input readOnly value={data.binary} placeholder="Automatic"/><button onClick={browseEngine}>Browse</button>{data.binary && <button onClick={() => update({binary:''})}>Clear</button>}</div></label></details></div></section>}
     {tab === 'logs' && <section><h2>Logs <span>{visible.length}</span></h2><div className="log-actions"><label><input type="checkbox" checked={includeSensitive} onChange={e=>setIncludeSensitive(e.target.checked)}/> Include sensitive details</label><span>UUIDs, passwords, server addresses, URLs, and home paths are redacted by default.</span><div className="row"><button onClick={() => void exportLogs()}>Export log</button><button onClick={() => void copyLogs()}>Copy log</button><button className="text" onClick={() => setLogs([])}>Clear log</button></div></div><pre>{visible.join('\n') || 'No logs yet.'}</pre></section>}

@@ -219,6 +219,14 @@ async fn active_ping(
     .map_err(|e| e.to_string())?
 }
 #[tauri::command]
+async fn probe_tunnel(
+    mode: String,
+) -> Result<split_tunnel_backend::diagnostics::TunnelProbe, String> {
+    tauri::async_runtime::spawn_blocking(move || split_tunnel_backend::diagnostics::probe(&mode))
+        .await
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
 async fn check_updates() -> Result<Option<split_tunnel_backend::updates::AvailableUpdate>, String> {
     split_tunnel_backend::updates::check().await
 }
@@ -562,6 +570,7 @@ fn main() {
             status,
             ping_configs,
             active_ping,
+            probe_tunnel,
             check_updates,
             install_update,
             running_apps,

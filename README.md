@@ -83,6 +83,8 @@ A Tauri 2 desktop prototype for selecting apps and generating sing-box 1.14.4 sp
 
 For later development sessions, `pnpm tauri dev` is enough while the dependencies and sidecar are still installed. `pnpm dev` alone starts only the Vite frontend; use `pnpm tauri dev` to run the desktop app and its Rust backend.
 
+After connecting, **Connection checks** tests the active proxy and, in whole-system mode, runs a separate IPv4 HTTPS request through the operating system's network path. The request uses the system `curl` and Google's `generate_204` endpoint. It reports unverified if a fake-IP destination was not observed, or if an application-specific mode is selected: a separate test process cannot prove that the selected application's traffic is routed. A successful check does not verify every application, IPv6, UDP, DNS privacy, or leak prevention. Export checks to save the separate diagnostic report; engine logs can be exported from Logs.
+
 `pnpm setup:engine` downloads the official sing-box 1.14.4 archive for the current Linux or Windows x64/arm64 machine, verifies a pinned SHA-256 checksum, and installs the executable in the ignored `src-tauri/binaries` directory with the Tauri target-triple suffix. It requires `rustc` and `tar` (modern Windows provides bsdtar). Run it before `pnpm tauri dev` or `pnpm tauri build`: Tauri requires the configured sidecar to exist at build time.
 
 At runtime the app searches next to its executable for the Tauri sidecar, then `./bin/sing-box` in the project directory during development (or the working directory in a packaged app), then `sing-box` on PATH. If none is found, Connect displays `Engine missing, run pnpm setup:engine`. Settings → Advanced offers an optional override. A saved override is used only while it points to an executable file; otherwise discovery continues automatically. A polkit authentication agent and an authorization policy permitting `pkexec` are required on Linux. The GUI and its saved data stay under the normal user account; on Connect, `pkexec` elevates a supervisor that launches the selected executable as root. Only use a trusted engine: it executes with root privileges. On Windows the whole app requests administrator privileges through UAC; Windows behavior has not been validated on a real machine.
@@ -129,7 +131,25 @@ The package includes the application and its bundled sing-box sidecar. Connectin
 
 ### Windows 10/11 x64
 
-On a Windows x64 machine, install the [Windows Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), including the MSVC Rust toolchain, then run the three build commands above in PowerShell. The setup script verifies the Windows x64 sing-box 1.14.4 archive and installs `sing-box-x86_64-pc-windows-msvc.exe`. The upstream x64 build embeds Wintun, so a separate `wintun.dll` is not downloaded. The installer is expected under `src-tauri\target\release\bundle\nsis\` and should contain the sidecar. WebView2 is required; Tauri's installer normally bootstraps it when missing.
+On a Windows x64 machine, install Node.js, pnpm, and the [Windows Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), including the MSVC Rust toolchain. In PowerShell, from the project directory, run:
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm build:windows
+```
+
+For later builds, `pnpm build:windows` is enough unless dependencies have changed. It downloads and verifies the Windows x64 sing-box 1.14.4 sidecar and builds the NSIS installer in `src-tauri\target\release\bundle\nsis\`. The upstream x64 engine embeds Wintun, so a separate `wintun.dll` is not downloaded. WebView2 is required; Tauri's installer normally bootstraps it when missing.
+
+To build from Linux using GitHub Actions, push the desired commits to GitHub, install and authenticate the [GitHub CLI](https://cli.github.com/), then run from the project directory:
+
+```sh
+gh workflow run windows.yml --ref "$(git branch --show-current)"
+gh run list --workflow windows.yml --limit 5
+gh run watch <run-id>
+gh run download <run-id> --name split-tunnel-windows-x64 --dir ./windows-build
+```
+
+Replace `<run-id>` with the ID shown by `gh run list`. The installer will be in `windows-build/`. GitHub builds the pushed branch, so uncommitted or unpushed changes are not included.
 
 The app requests administrator access through its manifest. If UAC is declined, Windows does not start the app, so it cannot display its own cancellation message. For development, an elevated terminal may be needed because `cargo run` cannot display an elevation prompt for its child.
 
