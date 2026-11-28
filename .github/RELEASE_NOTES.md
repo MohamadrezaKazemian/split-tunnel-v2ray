@@ -1,9 +1,8 @@
-# Split Tunnel v0.1.0 (experimental)
+# Split Tunnel v0.2.2 (experimental)
 
 ## What's included
 
-- Fix AppImage elevation when the user's FUSE mount is inaccessible to root.
-- Allow installed apps in shared directories to be added by executable path.
+- On Linux networks without an IPv6 default route, suppress unusable direct AAAA DNS answers while preserving selected-app fake-IP routing.
 - Desktop split tunneling with an unmodified sing-box TUN sidecar and process rules.
 - Import compatible proxy links or subscriptions, select applications, and connect or disconnect.
 - Whole-app, executable-path, and search-term rules with live process counts.
@@ -18,13 +17,13 @@ Choose the format for your system. Windows builds are experimental.
 
 | OS and format | Download | Which should I pick? |
 | --- | --- | --- |
-| Linux x64, Debian package | [split-tunnel-v2ray_0.1.0_linux_amd64.deb](https://github.com/MohamadrezaKazemian/split-tunnel-v2ray/releases/download/v0.1.0/split-tunnel-v2ray_0.1.0_linux_amd64.deb) | Install on Debian or Ubuntu. |
-| Linux x64, AppImage | [split-tunnel-v2ray_0.1.0_linux_amd64.AppImage](https://github.com/MohamadrezaKazemian/split-tunnel-v2ray/releases/download/v0.1.0/split-tunnel-v2ray_0.1.0_linux_amd64.AppImage) | Run without installing; make the file executable first. |
-| Arch Linux x64 | `sudo pacman -U ./split-tunnel-v2ray_0.1.0_linux_x86_64.pkg.tar.zst` | Install the release package directly. AUR support is coming. |
-| Windows x64, installer | [split-tunnel-v2ray_0.1.0_windows_x64-setup.exe](https://github.com/MohamadrezaKazemian/split-tunnel-v2ray/releases/download/v0.1.0/split-tunnel-v2ray_0.1.0_windows_x64-setup.exe) | Use the installer for normal setup. |
-| Windows x64, portable | [split-tunnel-v2ray_0.1.0_windows_x64-portable.zip](https://github.com/MohamadrezaKazemian/split-tunnel-v2ray/releases/download/v0.1.0/split-tunnel-v2ray_0.1.0_windows_x64-portable.zip) | Extract and run without installation; administrator access and WebView2 are still required. |
+| Linux x64, Debian package | [split-tunnel-v2ray_0.2.2_linux_amd64.deb](https://github.com/MohamadrezaKazemian/split-tunnel-v2ray/releases/download/v0.2.2/split-tunnel-v2ray_0.2.2_linux_amd64.deb) | Install on Debian or Ubuntu. |
+| Linux x64, AppImage | [split-tunnel-v2ray_0.2.2_linux_amd64.AppImage](https://github.com/MohamadrezaKazemian/split-tunnel-v2ray/releases/download/v0.2.2/split-tunnel-v2ray_0.2.2_linux_amd64.AppImage) | Run without installing; make the file executable first. |
+| Arch Linux x64 | `sudo pacman -U ./split-tunnel-v2ray_0.2.2_linux_x86_64.pkg.tar.zst` | Install the release package directly. AUR support is coming. |
+| Windows x64, installer | [split-tunnel-v2ray_0.2.2_windows_x64-setup.exe](https://github.com/MohamadrezaKazemian/split-tunnel-v2ray/releases/download/v0.2.2/split-tunnel-v2ray_0.2.2_windows_x64-setup.exe) | Use the installer for normal setup. |
+| Windows x64, portable | [split-tunnel-v2ray_0.2.2_windows_x64-portable.zip](https://github.com/MohamadrezaKazemian/split-tunnel-v2ray/releases/download/v0.2.2/split-tunnel-v2ray_0.2.2_windows_x64-portable.zip) | Extract and run without installation; administrator access and WebView2 are still required. |
 
-Verify downloads using [SHA256SUMS.txt](https://github.com/MohamadrezaKazemian/split-tunnel-v2ray/releases/download/v0.1.0/SHA256SUMS.txt).
+Verify downloads using [SHA256SUMS.txt](https://github.com/MohamadrezaKazemian/split-tunnel-v2ray/releases/download/v0.2.2/SHA256SUMS.txt).
 
 ## Install
 
@@ -45,6 +44,6 @@ DNS attribution can be incomplete, UWP/Flatpak/Snap process paths may not match,
 
 ## Third-party licensing and disclaimer
 
-The release bundles the unmodified [sing-box 1.14.4](https://github.com/SagerNet/sing-box/releases/tag/v1.14.4) binary, distributed under GPL-3.0-or-later with an additional naming restriction. Obtain [its corresponding upstream source](https://github.com/SagerNet/sing-box/tree/v1.14.4) and see [THIRD_PARTY_NOTICES.md](https://github.com/MohamadrezaKazemian/split-tunnel-v2ray/blob/v0.1.0/THIRD_PARTY_NOTICES.md). Distributors should review the applicable license, source, and notice obligations before publishing binaries.
+The release bundles the unmodified [sing-box 1.14.4](https://github.com/SagerNet/sing-box/releases/tag/v1.14.4) binary, distributed under GPL-3.0-or-later with an additional naming restriction. Obtain [its corresponding upstream source](https://github.com/SagerNet/sing-box/tree/v1.14.4) and see [THIRD_PARTY_NOTICES.md](https://github.com/MohamadrezaKazemian/split-tunnel-v2ray/blob/v0.2.2/THIRD_PARTY_NOTICES.md). Distributors should review the applicable license, source, and notice obligations before publishing binaries.
 
 This app does not provide servers or configurations. Use it lawfully. The author takes no responsibility for misuse.

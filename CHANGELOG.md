@@ -2,6 +2,12 @@
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses [Semantic Versioning](https://semver.org/).
 
+## [0.2.2] - 2026-11-28
+
+### Fixed
+
+- Suppress unusable direct AAAA DNS answers on Linux networks without an IPv6 default route while preserving fake-IP DNS for selected applications.
+
 ## [0.2.1] - 2026-11-07
 
 ### Fixed

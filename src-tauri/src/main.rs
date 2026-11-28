@@ -87,6 +87,37 @@ fn protect_processes(
     Ok(())
 }
 
+// A dual-stack TUN makes IPv6 look available even on IPv4-only networks.
+// Preserve fake-IP DNS for selected apps, but don't hand unusable AAAA
+// answers to unmatched apps when the physical network has no IPv6 route.
+#[cfg(target_os = "linux")]
+fn avoid_unusable_direct_ipv6(config: &mut serde_json::Value, has_ipv6: bool) {
+    if has_ipv6 || config.pointer("/route/final").and_then(|v| v.as_str()) != Some("direct") {
+        return;
+    }
+    if let Some(rules) = config
+        .pointer_mut("/dns/rules")
+        .and_then(|v| v.as_array_mut())
+    {
+        rules.push(
+            serde_json::json!({"query_type":["AAAA"],"action":"predefined","rcode":"NOERROR"}),
+        );
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn has_native_ipv6_default_route() -> Option<bool> {
+    let output = Command::new("ip")
+        .args(["-6", "route", "show", "default", "table", "main"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let routes = String::from_utf8(output.stdout).ok()?;
+    Some(routes.lines().any(|line| line.starts_with("default ")))
+}
+
 #[tauri::command]
 async fn connect(
     state: State<'_, AppState>,
@@ -96,6 +127,10 @@ async fn connect(
     let binary = split_tunnel_backend::engine::resolve_engine(binary.as_deref())?;
     let own_exe = std::env::current_exe().map_err(|e| e.to_string())?;
     protect_processes(&mut config, &binary, &own_exe)?;
+    #[cfg(target_os = "linux")]
+    if let Some(has_ipv6) = has_native_ipv6_default_route() {
+        avoid_unusable_direct_ipv6(&mut config, has_ipv6);
+    }
     #[cfg(windows)]
     if let Some(inbounds) = config.get_mut("inbounds").and_then(|v| v.as_array_mut()) {
         for inbound in inbounds {
@@ -550,6 +585,26 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn ipv4_only_network_suppresses_only_unmatched_ipv6_dns() {
+        let original = serde_json::json!({"route":{"final":"direct"},"dns":{"rules":[{"process_name":["firefox"],"query_type":["A","AAAA"],"action":"route","server":"fakeip"}]}});
+        let mut ipv4 = original.clone();
+        super::avoid_unusable_direct_ipv6(&mut ipv4, false);
+        assert_eq!(ipv4["dns"]["rules"][0]["server"], "fakeip");
+        assert_eq!(
+            ipv4["dns"]["rules"][1],
+            serde_json::json!({"query_type":["AAAA"],"action":"predefined","rcode":"NOERROR"})
+        );
+        let mut ipv6 = original.clone();
+        super::avoid_unusable_direct_ipv6(&mut ipv6, true);
+        assert_eq!(ipv6, original);
+        let mut whole = original.clone();
+        whole["route"]["final"] = "proxy".into();
+        let expected = whole.clone();
+        super::avoid_unusable_direct_ipv6(&mut whole, false);
+        assert_eq!(whole, expected);
+    }
     #[test]
     fn safety_rules_precede_broad_user_rules_for_route_and_dns() {
         let mut config = serde_json::json!({"route":{"rules":[{"process_path_regex":["(?i).*"],"action":"route","outbound":"proxy"}]},"dns":{"rules":[{"process_path_regex":["(?i).*"],"action":"route","server":"remote"}]}});
