@@ -135,6 +135,8 @@ async fn connect(
     if let Some(inbounds) = config.get_mut("inbounds").and_then(|v| v.as_array_mut()) {
         for inbound in inbounds {
             if inbound.get("type").and_then(|v| v.as_str()) == Some("tun") {
+                // Diagnostic build: compare gVisor with the default Windows TUN stack.
+                inbound["stack"] = "gvisor".into();
                 let timestamp = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .unwrap_or_default()
