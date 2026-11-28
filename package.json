@@ -11,6 +11,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "build:windows": "pnpm setup:engine && pnpm tauri build --bundles nsis",
+    "build:windows:github": "node scripts/build-windows-github.mjs",
     "tauri": "node scripts/tauri.mjs",
     "setup:engine": "node scripts/setup-engine.mjs",
     "lint": "eslint src tests scripts --max-warnings 0"

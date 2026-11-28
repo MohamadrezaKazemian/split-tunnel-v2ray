@@ -140,16 +140,13 @@ pnpm build:windows
 
 For later builds, `pnpm build:windows` is enough unless dependencies have changed. It downloads and verifies the Windows x64 sing-box 1.14.4 sidecar and builds the NSIS installer in `src-tauri\target\release\bundle\nsis\`. The upstream x64 engine embeds Wintun, so a separate `wintun.dll` is not downloaded. WebView2 is required; Tauri's installer normally bootstraps it when missing.
 
-To build from Linux using GitHub Actions, push the desired commits to GitHub, install and authenticate the [GitHub CLI](https://cli.github.com/), then run from the project directory:
+To build on GitHub's Windows runner from Linux, install and authenticate the [GitHub CLI](https://cli.github.com/), commit and push the desired changes to the current branch on `origin`, then run:
 
 ```sh
-gh workflow run windows.yml --ref "$(git branch --show-current)"
-gh run list --workflow windows.yml --limit 5
-gh run watch <run-id>
-gh run download <run-id> --name split-tunnel-windows-x64 --dir ./windows-build
+pnpm build:windows:github
 ```
 
-Replace `<run-id>` with the ID shown by `gh run list`. The installer will be in `windows-build/`. GitHub builds the pushed branch, so uncommitted or unpushed changes are not included.
+The command checks that the working tree is clean and the branch on `origin` matches the current commit, starts the workflow, waits for its checks, and downloads the installer to a run-specific directory under `windows-build/`. It does not commit or push changes. If GitHub CLI does not return a run URL, find the run with `gh run list --workflow windows.yml`.
 
 The app requests administrator access through its manifest. If UAC is declined, Windows does not start the app, so it cannot display its own cancellation message. For development, an elevated terminal may be needed because `cargo run` cannot display an elevation prompt for its child.
 
