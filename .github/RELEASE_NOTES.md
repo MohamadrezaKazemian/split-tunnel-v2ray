@@ -1,9 +1,9 @@
-# Split Tunnel v0.2.3 (experimental)
+# Split Tunnel (experimental)
 
 ## What's included
 
-- On Linux networks without an IPv6 default route, suppress unusable direct AAAA DNS answers while preserving selected-app fake-IP routing.
-- Desktop split tunneling with an unmodified sing-box TUN sidecar and process rules.
+- Desktop split tunneling with an unmodified Xray-core 26.11.9 TUN sidecar and process rules.
+- VLESS Encryption, XHTTP, and Reality profile support.
 - Import compatible proxy links or subscriptions, select applications, and connect or disconnect.
 - Whole-app, executable-path, and search-term rules with live process counts.
 - Whole-system tunnel mode and per-profile TCP, proxy-delay, batch, and live ping.
@@ -30,7 +30,7 @@ Verify downloads using [SHA256SUMS.txt](https://github.com/MohamadrezaKazemian/s
 Download the matching installer and `SHA256SUMS.txt` from this release, then verify the checksum before installing.
 
 - **Linux x64:** install the `.deb` with `sudo apt install ./<package>.deb`, make the `.AppImage` executable (`chmod +x <file>.AppImage`) and run it, or on Arch install the `.pkg.tar.zst` with `sudo pacman -U ./<package>.pkg.tar.zst`. A polkit agent and `pkexec` are required. AUR support is coming; updates are manual until it is live.
-- **Windows x64:** run the NSIS `.exe` installer, or extract the portable ZIP and run `split-tunnel-backend.exe` alongside `sing-box.exe`. Both request administrator access and require WebView2.
+- **Windows x64:** run the NSIS `.exe` installer, or extract the portable ZIP and run `split-tunnel-backend.exe` alongside `xray.exe` and `wintun.dll`. Both request administrator access and require WebView2.
 
 ### Verify downloads
 
@@ -44,6 +44,6 @@ DNS attribution can be incomplete, UWP/Flatpak/Snap process paths may not match,
 
 ## Third-party licensing and disclaimer
 
-The release bundles the unmodified [sing-box 1.14.4](https://github.com/SagerNet/sing-box/releases/tag/v1.14.4) binary, distributed under GPL-3.0-or-later with an additional naming restriction. Obtain [its corresponding upstream source](https://github.com/SagerNet/sing-box/tree/v1.14.4) and see [THIRD_PARTY_NOTICES.md](https://github.com/MohamadrezaKazemian/split-tunnel-v2ray/blob/v0.2.3/THIRD_PARTY_NOTICES.md). Distributors should review the applicable license, source, and notice obligations before publishing binaries.
+The release bundles the unmodified [Xray-core 26.11.9](https://github.com/XTLS/Xray-core/releases/tag/v26.11.9) binary under MPL-2.0. Windows also bundles the Wintun runtime and its accompanying license notice. See [THIRD_PARTY_NOTICES.md](https://github.com/MohamadrezaKazemian/split-tunnel-v2ray/blob/main/THIRD_PARTY_NOTICES.md) and review the applicable source and notice obligations before redistributing binaries.
 
 This app does not provide servers or configurations. Use it lawfully. The author takes no responsibility for misuse.

@@ -38,7 +38,7 @@ jobs:
           cp -- "$deb" "release-output/split-tunnel-v2ray_${version}_linux_amd64.deb"
           cp -- "$image" "release-output/split-tunnel-v2ray_${version}_linux_amd64.AppImage"
           cp -- "$image.sig" "release-output/split-tunnel-v2ray_${version}_linux_amd64.AppImage.sig"
-          dpkg-deb -c "release-output/split-tunnel-v2ray_${version}_linux_amd64.deb" | grep -E 'usr/bin/sing-box$'
+          dpkg-deb -c "release-output/split-tunnel-v2ray_${version}_linux_amd64.deb" | grep -E 'usr/bin/xray$'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: linux-installers
@@ -67,7 +67,7 @@ jobs:
           runuser -u builder -- bash -c 'cd packaging/arch && namcap PKGBUILD && makepkg --noconfirm --nodeps'
           namcap "packaging/arch/split-tunnel-v2ray-${version}-1-x86_64.pkg.tar.zst"
           pacman -U --noconfirm "packaging/arch/split-tunnel-v2ray-${version}-1-x86_64.pkg.tar.zst"
-          pacman -Ql split-tunnel-v2ray | grep -E '/usr/bin/(split-tunnel-backend|sing-box)$|/usr/share/applications/Split Tunnel.desktop$'
+          pacman -Ql split-tunnel-v2ray | grep -E '/usr/bin/(split-tunnel-backend|xray)$|/usr/share/applications/Split Tunnel.desktop$'
           set +e
           timeout 12s xvfb-run -a /usr/bin/split-tunnel-backend
           launch_status=$?
@@ -75,7 +75,7 @@ jobs:
           test "$launch_status" -eq 124
           pacman -R --noconfirm split-tunnel-v2ray
           ! test -e /usr/bin/split-tunnel-backend
-          ! test -e /usr/bin/sing-box
+          ! test -e /usr/bin/xray
           ! test -e '/usr/share/applications/Split Tunnel.desktop'
           mkdir release-output
           install -m 0644 "packaging/arch/split-tunnel-v2ray-${version}-1-x86_64.pkg.tar.zst" "release-output/split-tunnel-v2ray_${version}_linux_x86_64.pkg.tar.zst"
@@ -112,10 +112,11 @@ jobs:
           Copy-Item $installer.FullName "release-output/split-tunnel-v2ray_${version}_windows_x64-setup.exe"
           Copy-Item "$($installer.FullName).sig" "release-output/split-tunnel-v2ray_${version}_windows_x64-setup.exe.sig"
           Copy-Item src-tauri/target/release/split-tunnel-backend.exe portable/split-tunnel-backend.exe
-          Copy-Item src-tauri/binaries/sing-box-x86_64-pc-windows-msvc.exe portable/sing-box.exe
+          Copy-Item src-tauri/binaries/xray-x86_64-pc-windows-msvc.exe portable/xray.exe
+          Copy-Item src-tauri/binaries/wintun.dll, src-tauri/binaries/LICENSE-Wintun portable/
           Copy-Item LICENSE, THIRD_PARTY_NOTICES.md portable/
-          Invoke-WebRequest https://raw.githubusercontent.com/SagerNet/sing-box/v1.14.4/LICENSE -OutFile portable/sing-box-LICENSE.txt
-          Invoke-WebRequest https://www.gnu.org/licenses/gpl-3.0.txt -OutFile portable/GPL-3.0.txt
+          Invoke-WebRequest https://raw.githubusercontent.com/XTLS/Xray-core/v26.11.9/LICENSE -OutFile portable/Xray-LICENSE.txt
+          Copy-Item src-tauri/binaries/LICENSE-Wintun release-output/Wintun-LICENSE.txt
           Compress-Archive -Path portable/* -DestinationPath "release-output/split-tunnel-v2ray_${version}_windows_x64-portable.zip"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -142,8 +143,8 @@ jobs:
             cp -- "release-assets/$name" "release-files/$name"
           done
           cp LICENSE THIRD_PARTY_NOTICES.md release-files/
-          curl --fail --location --retry 3 https://raw.githubusercontent.com/SagerNet/sing-box/v1.14.4/LICENSE -o release-files/sing-box-LICENSE.txt
-          curl --fail --location --retry 3 https://www.gnu.org/licenses/gpl-3.0.txt -o release-files/GPL-3.0.txt
+          curl --fail --location --retry 3 https://raw.githubusercontent.com/XTLS/Xray-core/v26.11.9/LICENSE -o release-files/Xray-LICENSE.txt
+          cp -- release-assets/Wintun-LICENSE.txt release-files/
           node scripts/generate-update-manifest.mjs "$version" release-files
           (cd release-files && sha256sum * > SHA256SUMS.txt)
       - name: Publish release

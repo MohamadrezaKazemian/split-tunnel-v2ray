@@ -26,11 +26,7 @@ fn find_engine(
     if let Some(found) = override_path.and_then(executable) {
         return Ok(found);
     }
-    let name = if cfg!(windows) {
-        "sing-box.exe"
-    } else {
-        "sing-box"
-    };
+    let name = if cfg!(windows) { "xray.exe" } else { "xray" };
     for candidate in sidecars
         .iter()
         .cloned()
@@ -45,11 +41,7 @@ fn find_engine(
 }
 
 pub fn resolve_engine(override_path: Option<&str>) -> Result<PathBuf, String> {
-    let name = if cfg!(windows) {
-        "sing-box.exe"
-    } else {
-        "sing-box"
-    };
+    let name = if cfg!(windows) { "xray.exe" } else { "xray" };
     let sidecars: Vec<PathBuf> = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(|parent| parent.join(name)))
@@ -62,7 +54,7 @@ pub fn resolve_engine(override_path: Option<&str>) -> Result<PathBuf, String> {
         sidecars.push(
             Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("binaries")
-                .join(format!("sing-box-{}{suffix}", env!("ENGINE_TARGET_TRIPLE"))),
+                .join(format!("xray-{}{suffix}", env!("ENGINE_TARGET_TRIPLE"))),
         );
         sidecars
     };
@@ -108,11 +100,11 @@ mod tests {
                 .unwrap()
                 .as_nanos()
         ));
-        let sidecar = root.join("sidecar/sing-box");
+        let sidecar = root.join("sidecar/xray");
         let project = root.join("project");
-        let project_bin = project.join("bin/sing-box");
+        let project_bin = project.join("bin/xray");
         let path_dir = root.join("path");
-        let path_bin = path_dir.join("sing-box");
+        let path_bin = path_dir.join("xray");
         let other = root.join("custom");
         for p in [&sidecar, &project_bin, &path_bin, &other] {
             make(p);

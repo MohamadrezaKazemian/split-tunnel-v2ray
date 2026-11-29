@@ -35,13 +35,13 @@ fn main() {
         let after = live_engine_pids(engine);
         let leftover = after.difference(&before).next().copied();
         if let Some(pid) = leftover {
-            eprintln!("Temporary sing-box process {pid} is still running.");
+            eprintln!("Temporary Xray process {pid} is still running.");
             std::process::exit(1);
         }
-        println!("Temporary sing-box cleanup: confirmed.");
+        println!("Temporary Xray cleanup: confirmed.");
     }
     #[cfg(not(target_os = "linux"))]
-    println!("Temporary sing-box cleanup: not verified on this platform.");
+    println!("Temporary Xray cleanup: not verified on this platform.");
 }
 
 fn display(measurement: &ping::PingMeasurement) -> String {

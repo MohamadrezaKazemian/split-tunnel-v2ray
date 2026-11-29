@@ -1,6 +1,6 @@
 //! A separate process exercises the OS network path rather than the protected GUI.
 use serde::Serialize;
-use std::{net::Ipv4Addr, path::PathBuf, process::Command, time::Instant};
+use std::{path::PathBuf, process::Command, time::Instant};
 
 #[derive(Serialize)]
 pub struct TunnelProbe {
@@ -16,12 +16,6 @@ fn curl_path() -> Option<PathBuf> {
     #[cfg(not(windows))]
     let candidates = vec![PathBuf::from("/usr/bin/curl"), PathBuf::from("/bin/curl")];
     candidates.into_iter().find(|path| path.is_file())
-}
-
-fn fake_ip(value: &str) -> bool {
-    value
-        .parse::<Ipv4Addr>()
-        .is_ok_and(|ip| ip.octets()[0] == 198 && matches!(ip.octets()[1], 18 | 19))
 }
 
 pub fn probe(mode: &str) -> TunnelProbe {
@@ -71,16 +65,13 @@ pub fn probe(mode: &str) -> TunnelProbe {
             let dns_time = fields.next().unwrap_or("unknown");
             let tcp_time = fields.next().unwrap_or("unknown");
             let tls_time = fields.next().unwrap_or("unknown");
-            let fake = fake_ip(address);
             let code = output
                 .status
                 .code()
                 .map_or_else(|| "unknown".to_owned(), |v| v.to_string());
-            let detail = format!("IPv4 HTTPS probe to www.gstatic.com/generate_204: curl exit {code}, HTTP {status}, fake-IP destination {}, DNS {dns_time}s, TCP {tcp_time}s, TLS {tls_time}s, elapsed {elapsed} ms (zero means that stage was not completed). This checks one destination and does not prove every app or traffic type is protected.", if fake { "yes" } else { "not observed" });
+            let detail = format!("IPv4 HTTPS request to www.gstatic.com/generate_204: curl exit {code}, HTTP {status}, remote address {address}, DNS {dns_time}s, TCP {tcp_time}s, TLS {tls_time}s, elapsed {elapsed} ms (zero means that stage was not completed). A successful request does not prove it used the Xray tunnel or that other apps are routed.");
             let outcome = if !output.status.success() || status != "204" {
                 "failed"
-            } else if fake {
-                "passed"
             } else {
                 "unverified"
             };
@@ -92,13 +83,6 @@ pub fn probe(mode: &str) -> TunnelProbe {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn recognises_only_fake_ipv4_range() {
-        assert!(fake_ip("198.18.0.8"));
-        assert!(fake_ip("198.19.255.255"));
-        assert!(!fake_ip("198.20.0.1"));
-        assert!(!fake_ip(""));
-    }
     #[test]
     fn selected_mode_is_not_claimed_tested() {
         assert_eq!(probe("inclusive").outcome, "unverified");

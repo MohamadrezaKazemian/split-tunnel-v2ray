@@ -22,15 +22,17 @@ jobs:
       - run: pnpm setup:engine
       - run: pnpm test
       - run: pnpm typecheck
-      - run: cargo test --manifest-path src-tauri/Cargo.toml
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --lib
       - run: pnpm tauri build
-      - name: Check installer contains sing-box
+      - name: Check installer contains Xray and Wintun
         shell: pwsh
         run: |
           $installer = Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe | Select-Object -First 1
           if (-not $installer) { throw 'NSIS installer missing' }
           $contents = & 7z l $installer.FullName
-          if ($LASTEXITCODE -ne 0 -or -not ($contents | Select-String 'sing-box\.exe')) { throw 'sing-box.exe not found in installer' }
+          if ($LASTEXITCODE -ne 0 -or -not ($contents | Select-String 'xray\.exe')) { throw 'xray.exe not found in installer' }
+          if (-not ($contents | Select-String 'wintun\.dll')) { throw 'wintun.dll not found in installer' }
+          if (-not ($contents | Select-String 'LICENSE-Wintun')) { throw 'Wintun license not found in installer' }
       - uses: actions/upload-artifact@v4
         with:
           name: split-tunnel-windows-x64

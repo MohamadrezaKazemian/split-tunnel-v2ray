@@ -37,7 +37,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
-  "description": "Desktop process-based split tunneling using sing-box and Tauri.",
+  "description": "Desktop process-based split tunneling using Xray and Tauri.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -47,7 +47,7 @@
   "keywords": [
     "tauri",
     "split-tunneling",
-    "sing-box",
+    "xray",
     "proxy"
   ],
   "author": "Mohkeys"

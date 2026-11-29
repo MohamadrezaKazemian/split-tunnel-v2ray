@@ -1,4 +1,4 @@
-//! Owns one sing-box child. Privilege escalation and application integration are separate stages.
+//! Owns one Xray child. Privilege escalation and application integration are separate stages.
 use std::{
     fs::{self, OpenOptions},
     io::{self, BufRead, BufReader, Write},
@@ -31,7 +31,7 @@ fn appimage_supervisor(
     }
     let bundled = supervisor
         .parent()
-        .is_some_and(|dir| binary == dir.join("sing-box"));
+        .is_some_and(|dir| binary == dir.join("xray"));
     if binary.starts_with(&appdir) && !bundled {
         return Err(io::Error::other(
             "Engine override inside the AppImage is not supported",
@@ -117,7 +117,7 @@ impl ProcessManager {
         if matches!(self.status()?, Status::Running { .. }) {
             return Err(io::Error::new(
                 io::ErrorKind::AlreadyExists,
-                "sing-box is already running",
+                "Xray is already running",
             ));
         }
         self.last_exit = None;
@@ -136,8 +136,9 @@ impl ProcessManager {
                 v.get("inbounds")?
                     .as_array()?
                     .iter()
-                    .find(|i| i.get("type").and_then(|v| v.as_str()) == Some("tun"))?
-                    .get("interface_name")?
+                    .find(|i| i.get("protocol").and_then(|v| v.as_str()) == Some("tun"))?
+                    .get("settings")?
+                    .get("name")?
                     .as_str()
                     .map(str::to_owned)
             });
@@ -189,6 +190,10 @@ impl ProcessManager {
         } else {
             let mut c = Command::new(binary);
             c.arg("run").arg("-c").arg(&path);
+            #[cfg(windows)]
+            if let Some(dir) = self.config_dir.as_deref() {
+                c.current_dir(dir);
+            }
             c
         };
         command
@@ -306,14 +311,14 @@ impl ProcessManager {
     pub fn recent_logs(&self) -> Vec<LogLine> {
         self.history.clone()
     }
-    /// Wait for sing-box's startup message. This confirms engine startup, not proxy connectivity.
+    /// Wait for Xray's startup message. This confirms engine startup, not proxy connectivity.
     pub fn wait_ready(&mut self, timeout: Duration) -> Result<(), String> {
         let deadline = Instant::now() + timeout;
         loop {
             let lines = self.drain_logs();
             let ready = lines
                 .iter()
-                .any(|line| line.text.contains("sing-box started ("));
+                .any(|line| line.text.contains("Xray ") && line.text.contains(" started"));
             match self.status() {
                 Ok(Status::Exited(status)) => {
                     let message = if self.elevated && status.code() == Some(126) {
@@ -321,11 +326,11 @@ impl ProcessManager {
                     } else if self.elevated && status.code() == Some(127) {
                         "Elevation denied or authentication failed".to_owned()
                     } else {
-                        format!("sing-box exited before readiness: {status}")
+                        format!("Xray exited before readiness: {status}")
                     };
                     return Err(self.failure(&message));
                 }
-                Err(e) => return Err(self.failure(&format!("cannot check sing-box: {e}"))),
+                Err(e) => return Err(self.failure(&format!("cannot check Xray: {e}"))),
                 _ => {}
             }
             if ready {
@@ -334,10 +339,10 @@ impl ProcessManager {
             if Instant::now() >= deadline {
                 if let Err(error) = self.stop(Duration::from_secs(6)) {
                     return Err(self.failure(&format!(
-                        "readiness timed out; stopping sing-box failed: {error}"
+                        "readiness timed out; stopping Xray failed: {error}"
                     )));
                 }
-                return Err(self.failure("sing-box readiness timed out"));
+                return Err(self.failure("Xray readiness timed out"));
             }
             thread::sleep(Duration::from_millis(20));
         }
@@ -372,7 +377,7 @@ impl ProcessManager {
                 } else {
                     #[cfg(windows)]
                     if let Err(error) = request_termination(child) {
-                        let _ = self.logs_tx.send(LogLine { stream: Stream::Stderr, text: format!("WARN: Could not send CTRL_BREAK to sing-box: {error}; will force termination if it remains running") });
+                        let _ = self.logs_tx.send(LogLine { stream: Stream::Stderr, text: format!("WARN: Could not send CTRL_BREAK to Xray: {error}; will force termination if it remains running") });
                     }
                     #[cfg(not(windows))]
                     request_termination(child)?;
@@ -394,7 +399,7 @@ impl ProcessManager {
                         }
                         #[cfg(windows)]
                         {
-                            let _ = self.logs_tx.send(LogLine { stream: Stream::Stderr, text: "WARN: sing-box did not stop gracefully within five seconds; forcing termination. Route and DNS cleanup may require inspection.".into() });
+                            let _ = self.logs_tx.send(LogLine { stream: Stream::Stderr, text: "WARN: Xray did not stop gracefully within five seconds; forcing termination. Route and DNS cleanup may require inspection.".into() });
                         }
                         child.kill()?;
                         self.last_exit = Some(child.wait()?);
@@ -668,7 +673,7 @@ mod tests {
         fs::create_dir_all(&bin_dir).unwrap();
         let image = root.join("app.AppImage");
         let gui = bin_dir.join("split-tunnel-backend");
-        let engine = bin_dir.join("sing-box");
+        let engine = bin_dir.join("xray");
         let custom = root.join("custom-engine");
         for file in [&image, &gui, &engine, &custom] {
             fs::write(file, b"fixture").unwrap();
@@ -763,7 +768,7 @@ mod tests {
     #[test]
     fn reports_spawn_errors() {
         let mut m = ProcessManager::new();
-        assert!(m.start(Path::new("/nonexistent/sing-box"), "{}").is_err());
+        assert!(m.start(Path::new("/nonexistent/xray"), "{}").is_err());
         assert!(m.config_path.is_none());
     }
     #[test]
@@ -789,7 +794,7 @@ mod tests {
     }
     #[test]
     fn readiness_accepts_startup_log() {
-        let binary = fixture("echo 'INFO sing-box started (0.01s)'; exec sleep 30");
+        let binary = fixture("echo 'WARN core: Xray 26.11.9 started'; exec sleep 30");
         let mut manager = ProcessManager::new();
         manager.start(&binary, "{}").unwrap();
         manager.wait_ready(Duration::from_secs(2)).unwrap();

@@ -45,7 +45,7 @@ impl Service {
             #[cfg(not(windows))]
             let mut manager = ProcessManager::new();
             let mut state = String::from("disconnected");
-            let mut controller: Option<(String, String)> = None;
+            let mut ping_proxy: Option<String> = None;
             let mut owns_pidfile = false;
             #[cfg(any(target_os = "linux", windows))]
             let lock = acquire_lock(&pidfile);
@@ -104,7 +104,7 @@ impl Service {
                         match &result {
                             Ok(()) => {
                                 state = "connected".into();
-                                controller = controller_from_config(&config);
+                                ping_proxy = ping_proxy_from_config(&config);
                             }
                             Err(e) => {
                                 state = format!("failed: {e}");
@@ -127,7 +127,7 @@ impl Service {
                             .stop(Duration::from_secs(6))
                             .map_err(|e| e.to_string());
                         if result.is_ok() {
-                            controller = None;
+                            ping_proxy = None;
                             if owns_pidfile {
                                 let _ = fs::remove_file(&pidfile);
                                 owns_pidfile = false;
@@ -146,9 +146,9 @@ impl Service {
                         let _ = reply.send(state.clone());
                     }
                     Ok(Request::Ping { reply }) => {
-                        let result = controller
+                        let result = ping_proxy
                             .as_ref()
-                            .map(|(url, secret)| ping::running_delay(url, secret))
+                            .map(|url| ping::running_delay(url))
                             .unwrap_or(PingMeasurement::Timeout);
                         let _ = reply.send(result);
                     }
@@ -167,8 +167,8 @@ impl Service {
                         if state == "connected" {
                             match manager.status() {
                                 Ok(Status::Exited(exit)) => {
-                                    state = format!("failed: sing-box exited: {exit}");
-                                    controller = None;
+                                    state = format!("failed: Xray exited: {exit}");
+                                    ping_proxy = None;
                                     state_changed = true;
                                     if owns_pidfile {
                                         if exit.success() {
@@ -204,31 +204,46 @@ impl Service {
     }
 }
 
-fn controller_from_config(config: &str) -> Option<(String, String)> {
+fn ping_proxy_from_config(config: &str) -> Option<String> {
     let config: serde_json::Value = serde_json::from_str(config).ok()?;
-    let api = config.pointer("/experimental/clash_api")?;
-    let address = api.get("external_controller")?.as_str()?;
-    let secret = api.get("secret")?.as_str()?;
-    Some((format!("http://{address}"), secret.to_owned()))
+    let inbound = config
+        .get("inbounds")?
+        .as_array()?
+        .iter()
+        .find(|inbound| inbound.get("tag").and_then(|v| v.as_str()) == Some("ping-in"))?;
+    if inbound.get("protocol").and_then(|v| v.as_str()) != Some("http")
+        || inbound.get("listen").and_then(|v| v.as_str()) != Some("127.0.0.1")
+    {
+        return None;
+    }
+    let port = inbound.get("port")?.as_u64()?;
+    if !(1..=u16::MAX as u64).contains(&port) {
+        return None;
+    }
+    Some(format!("http://127.0.0.1:{port}"))
 }
 
 #[cfg(test)]
-mod controller_tests {
-    use super::controller_from_config;
+mod ping_proxy_tests {
+    use super::ping_proxy_from_config;
 
     #[test]
-    fn reads_loopback_controller_credentials() {
-        let config = r#"{"experimental":{"clash_api":{"external_controller":"127.0.0.1:9123","secret":"not-logged"}}}"#;
+    fn reads_local_xray_http_proxy() {
+        let config = r#"{"inbounds":[{"tag":"ping-in","protocol":"http","listen":"127.0.0.1","port":9123}]}"#;
         assert_eq!(
-            controller_from_config(config),
-            Some(("http://127.0.0.1:9123".into(), "not-logged".into()))
+            ping_proxy_from_config(config),
+            Some("http://127.0.0.1:9123".into())
         );
     }
 
     #[test]
-    fn rejects_missing_controller_credentials() {
-        assert!(controller_from_config("{}").is_none());
-        assert!(controller_from_config(r#"{"experimental":{"clash_api":{}}}"#).is_none());
+    fn rejects_nonlocal_or_missing_ping_proxy() {
+        assert!(ping_proxy_from_config("{}").is_none());
+        assert!(ping_proxy_from_config(r#"{"inbounds":[{"tag":"ping-in","protocol":"socks","listen":"127.0.0.1","port":9123}]}"#).is_none());
+        assert!(ping_proxy_from_config(
+            r#"{"inbounds":[{"tag":"ping-in","protocol":"http","listen":"0.0.0.0","port":9123}]}"#
+        )
+        .is_none());
     }
 }
 #[cfg(target_os = "linux")]

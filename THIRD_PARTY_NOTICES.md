@@ -4,29 +4,21 @@ This project is MIT licensed; third-party components retain their own licenses.
 See the lockfiles and the upstream projects for the complete dependency graph,
 license texts, notices, and the exact versions used by a build.
 
-## sing-box
+## Xray-core
 
-The app downloads and bundles the official **unmodified sing-box 1.14.4** executable.
-Its [source for v1.14.4](https://github.com/SagerNet/sing-box/tree/v1.14.4),
-[source archive](https://github.com/SagerNet/sing-box/archive/refs/tags/v1.14.4.tar.gz),
-[release](https://github.com/SagerNet/sing-box/releases/tag/v1.14.4), and
-[license notice](https://github.com/SagerNet/sing-box/blob/v1.14.4/LICENSE)
-are available upstream. Its notice states GPL-3.0-or-later and includes an
-additional restriction on use of its name or implying association in derivative
-works. The GPL applies to sing-box and its covered components; the MIT license
-for this project's own code does not replace their terms. Distributors must
-satisfy applicable source, license, and notice obligations, including those of
-sing-box's dependencies. Review the actual distribution and corresponding source
-before publishing binaries.
+The app downloads and bundles the official **unmodified Xray-core v26.11.9**
+executable from the [upstream release](https://github.com/XTLS/Xray-core/releases/tag/v26.11.9).
+Xray-core is distributed under the [Mozilla Public License 2.0](https://github.com/XTLS/Xray-core/blob/v26.11.9/LICENSE).
+See the [source repository](https://github.com/XTLS/Xray-core/tree/v26.11.9)
+and [source archive](https://github.com/XTLS/Xray-core/archive/refs/tags/v26.11.9.tar.gz).
+Review the distribution and corresponding source before publishing binaries.
 
 ## Wintun
 
-The upstream Windows sing-box binary incorporates Wintun. [Wintun source and
-license information](https://git.zx2c4.com/wintun/about/) and the
-[official binary distribution](https://www.wintun.net/) explain that prebuilt
-signed DLLs have separate terms included in their archive. Check the precise
-upstream artifact and its included notices before redistributing it; no standalone
-Wintun binary is downloaded by this project.
+The Windows Xray archive includes the Wintun runtime DLL. The project installs
+the unmodified DLL and bundles the upstream `LICENSE-Wintun` notice from that
+same archive. See [Wintun source and license information](https://git.zx2c4.com/wintun/about/)
+and the [official binary distribution](https://www.wintun.net/).
 
 ## Main dependencies
 
@@ -58,4 +50,4 @@ THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
 Except as contained in this notice, the names of Gnome, the Gnome Foundation, and Bitstream Inc., shall not be used in advertising or otherwise to promote the sale, use or other dealings in this Font Software without prior written authorization from the Gnome Foundation or Bitstream Inc., respectively. For further information, contact: fonts at gnome dot org.
 
 Transitive dependencies can have additional terms. Consult `pnpm-lock.yaml`,
-`src-tauri/Cargo.lock`, and the upstream sing-box distribution when assembling releases.
+`src-tauri/Cargo.lock`, and the upstream Xray distribution when assembling releases.

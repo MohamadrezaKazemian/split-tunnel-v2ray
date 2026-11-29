@@ -4,7 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { parseLink, parseSubscription, type Profile } from './core/links';
-import { generateConfig, type SelectedApp, type TunnelMode } from './core/config';
+import { generateConfig, xrayOutbound, type SelectedApp, type TunnelMode } from './core/config';
 import { appRule, pathRule, migrateRule, matchesRule, ruleRegex, isSystemProcess, type RunningApp } from './core/processes';
 import { RunningAppsPicker } from './RunningAppsPicker';
 import { InstalledAppsPicker, type InstalledApp } from './InstalledAppsPicker';
@@ -60,7 +60,7 @@ function App() {
     if (!entries.length) return;
     const run = ++pingRun.current; setPinging(new Set(entries.map(e => e.index))); setPingProgress({done:0,total:entries.length});
     try {
-      const results = await invoke<PingResult[]>('ping_configs', {binary:data.binary || null, targets:entries.map(({profile,index}) => ({id:String(index),outbound:profile.outbound}))});
+      const results = await invoke<PingResult[]>('ping_configs', {binary:data.binary || null, targets:entries.map(({profile,index}) => ({id:String(index),outbound:xrayOutbound(profile.outbound)}))});
       if (run !== pingRun.current) return;
       setPings(previous => ({...previous, ...Object.fromEntries(results.map(result => [Number(result.id), result]))}));
       setPingProgress({done:entries.length,total:entries.length});
@@ -77,11 +77,17 @@ function App() {
   };
   const addLink = async () => { try {
     const input = link.trim();
-    const profiles = /^https?:\/\//i.test(input) ? parseSubscription(await invoke<string>('fetch_subscription', {url:input})) : [parseLink(input)];
+    let profiles: Profile[];
+    let warning = '';
+    if (/^https?:\/\//i.test(input)) {
+      const parsed = parseSubscription(await invoke<string>('fetch_subscription', {url:input}));
+      profiles = parsed.profiles;
+      if (parsed.skipped.length) warning = `Imported ${profiles.length} profiles. Skipped ${parsed.skipped.map(item => `line ${item.line}: ${item.reason}`).join('; ')}.`;
+    } else profiles = [parseLink(input)];
     const first = data.profiles.length;
     setData(d => ({...d, profiles:[...d.profiles,...profiles], active:d.profiles.length}));
     void runPing(profiles.map((profile,offset) => ({profile,index:first + offset})));
-    setLink(''); setError('');
+    setLink(''); setError(warning);
   } catch(e) { setError(String(e)); } };
   const addApp = (app:SelectedApp) => { try { ruleRegex(app); if (!data.apps.some(a => a.kind === app.kind && a.pattern === app.pattern)) update({apps:[...data.apps,app]}); setError(''); } catch(e) { setError(String(e)); } };
   const editApp = (index:number) => { const rule = data.apps[index]; const value = window.prompt(`Edit ${rule.kind} rule pattern`, rule.pattern); if (value === null) return; const pattern = value.trim(); const next = {...rule, pattern}; try { ruleRegex(next); if (next.kind === 'term' && (pattern.length < 3 || running.some(a => isSystemProcess(a) && matchesRule(next,a))) && !window.confirm('This term is short or matches system processes. Save it?')) return; update({apps:data.apps.map((a,i) => i === index ? next : a)}); setError(''); } catch(e) { setError(String(e)); } };

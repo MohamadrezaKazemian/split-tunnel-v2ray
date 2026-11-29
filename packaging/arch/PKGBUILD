@@ -25,7 +25,7 @@ package() {
     return 1
   }
 
-  # Keep the upstream layout: the app discovers its bundled sing-box sidecar
+  # Keep the upstream layout: the app discovers its bundled Xray sidecar
   # next to the executable under /usr/bin.
   bsdtar -xOf "${srcdir}/${_deb}" "${data_archive}" | bsdtar -x -C "${pkgdir}"
   install -Dm644 "${srcdir}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"

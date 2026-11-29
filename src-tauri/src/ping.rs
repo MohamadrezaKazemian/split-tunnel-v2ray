@@ -1,6 +1,6 @@
 //! Unprivileged reachability and proxy-delay measurements.
 //!
-//! The temporary sing-box owner thread lives until every delay request has
+//! The temporary Xray owner thread lives until every delay request has
 //! completed and the process has stopped. This is required on Linux because
 //! PR_SET_PDEATHSIG is tied to the thread that spawned the child.
 use crate::{engine, process_manager::ProcessManager};
@@ -140,15 +140,14 @@ fn real_delays_on_owner_thread(binary: PathBuf, targets: Vec<PingTarget>) -> Vec
 }
 
 fn real_delays(binary: &std::path::Path, targets: Vec<PingTarget>) -> Vec<PingMeasurement> {
-    let controller_port = match reserve_loopback_port() {
-        Ok(port) => port,
+    let ports = match (0..targets.len())
+        .map(|_| reserve_loopback_port())
+        .collect::<io::Result<Vec<_>>>()
+    {
+        Ok(ports) => ports,
         Err(_) => return timeouts(targets.len()),
     };
-    let secret = match random_secret() {
-        Ok(secret) => secret,
-        Err(_) => return timeouts(targets.len()),
-    };
-    let config = temporary_config(&targets, controller_port, &secret);
+    let config = temporary_config(&targets, &ports);
     let mut manager = ProcessManager::new();
     if manager.start(binary, &config.to_string()).is_err()
         || manager.wait_ready(READY_TIMEOUT).is_err()
@@ -156,16 +155,12 @@ fn real_delays(binary: &std::path::Path, targets: Vec<PingTarget>) -> Vec<PingMe
         let _ = manager.stop(Duration::from_secs(2));
         return timeouts(targets.len());
     }
-    let controller = format!("http://127.0.0.1:{controller_port}");
-    let secret = Arc::new(secret);
-    let delays = limited_map((0..targets.len()).collect::<Vec<_>>(), move |index| {
-        clash_delay(&controller, &secret, index)
-    });
+    let delays = limited_map(ports, proxy_delay);
     let _ = manager.stop(Duration::from_secs(3));
     delays
 }
 
-fn temporary_config(targets: &[PingTarget], controller_port: u16, secret: &str) -> Value {
+fn temporary_config(targets: &[PingTarget], ports: &[u16]) -> Value {
     let outbounds = targets
         .iter()
         .enumerate()
@@ -174,60 +169,92 @@ fn temporary_config(targets: &[PingTarget], controller_port: u16, secret: &str) 
             outbound["tag"] = format!("ping-{index}").into();
             outbound
         })
-        .chain(std::iter::once(json!({"type":"direct", "tag":"direct"})))
+        .chain(std::iter::once(
+            json!({"protocol":"freedom", "tag":"direct"}),
+        ))
+        .chain(std::iter::once(json!({"protocol":"dns", "tag":"dns-out"})))
+        .collect::<Vec<_>>();
+    let inbounds = ports
+        .iter()
+        .enumerate()
+        .map(|(index, port)| {
+            json!({
+                "tag":format!("ping-in-{index}"),
+                "listen":"127.0.0.1",
+                "port":port,
+                "protocol":"http",
+                "settings":{}
+            })
+        })
+        .collect::<Vec<_>>();
+    let rules = ports
+        .iter()
+        .enumerate()
+        .map(|(index, _)| {
+            json!({
+                "type":"field",
+                "inboundTag":[format!("ping-in-{index}")],
+                "outboundTag":format!("ping-{index}")
+            })
+        })
         .collect::<Vec<_>>();
     json!({
-        // ProcessManager detects the engine's startup message at info level.
-        // This process is private and its logs are never surfaced, so retaining
-        // info here does not override the user's UI log preference.
-        "log": {"level":"info", "timestamp": false},
-        "inbounds": [],
+        "log": {"loglevel":"info"},
+        "inbounds": inbounds,
         "outbounds": outbounds,
-        "route": {"final":"direct"},
-        "experimental": {
-            "clash_api": {
-                "external_controller": format!("127.0.0.1:{controller_port}"),
-                "secret": secret
-            }
-        }
+        "dns": {"servers":["localhost"],"queryStrategy":"UseSystem"},
+        "routing": {"domainStrategy":"IPIfNonMatch","rules":rules}
     })
 }
 
-fn clash_delay(controller: &str, secret: &str, index: usize) -> PingMeasurement {
-    clash_delay_for_tag(controller, secret, &format!("ping-{index}"))
-}
-
-pub fn running_delay(controller: &str, secret: &str) -> PingMeasurement {
-    clash_delay_for_tag(controller, secret, "proxy")
-}
-
-fn clash_delay_for_tag(controller: &str, secret: &str, tag: &str) -> PingMeasurement {
-    let encoded_url = url_encode(TEST_URL);
-    let url = format!("{controller}/proxies/{tag}/delay?url={encoded_url}&timeout=5000");
+pub fn running_delay(proxy: &str) -> PingMeasurement {
+    let proxy = match reqwest::Proxy::all(proxy) {
+        Ok(proxy) => proxy,
+        Err(_) => return PingMeasurement::Timeout,
+    };
     let client = match reqwest::blocking::Client::builder()
         .timeout(REAL_TIMEOUT + Duration::from_secs(2))
+        .proxy(proxy)
         .build()
     {
         Ok(client) => client,
         Err(_) => return PingMeasurement::Timeout,
     };
-    let response = client.get(url).bearer_auth(secret).send();
+    let start = Instant::now();
+    let response = client.get(TEST_URL).send();
     let Ok(response) = response.and_then(reqwest::blocking::Response::error_for_status) else {
         return PingMeasurement::Timeout;
     };
-    match response.json::<Value>() {
-        Ok(value) => value
-            .get("delay")
-            .and_then(Value::as_u64)
-            .map(|ms| PingMeasurement::Ms { ms })
-            .unwrap_or(PingMeasurement::Timeout),
-        Err(_) => PingMeasurement::Timeout,
+    if response.status().is_success() {
+        PingMeasurement::Ms {
+            ms: elapsed_ms(start),
+        }
+    } else {
+        PingMeasurement::Timeout
     }
 }
 
+fn proxy_delay(port: u16) -> PingMeasurement {
+    running_delay(&format!("http://127.0.0.1:{port}"))
+}
+
 fn endpoint(outbound: &Value) -> Option<(String, u16)> {
-    let host = outbound.get("server")?.as_str()?.to_owned();
-    let port = outbound.get("server_port")?.as_u64()?.try_into().ok()?;
+    let settings = outbound.get("settings");
+    let endpoint = settings
+        .and_then(|value| value.pointer("/vnext/0"))
+        .or_else(|| settings.and_then(|value| value.pointer("/servers/0")))
+        .unwrap_or(outbound);
+    let host = endpoint
+        .get("address")
+        .or_else(|| endpoint.get("server"))?
+        .as_str()?
+        .to_owned();
+    let port = endpoint
+        .get("port")
+        .or_else(|| endpoint.get("server_port"))?
+        .as_u64()?
+        .try_into()
+        .ok()?;
     Some((host, port))
 }
 
@@ -236,30 +263,12 @@ pub fn reserve_loopback_port() -> io::Result<u16> {
     listener.local_addr().map(|address| address.port())
 }
 
-pub fn random_secret() -> Result<String, getrandom::Error> {
-    let mut bytes = [0u8; 32];
-    getrandom::getrandom(&mut bytes)?;
-    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
-}
-
 fn elapsed_ms(start: Instant) -> u64 {
     start.elapsed().as_millis().try_into().unwrap_or(u64::MAX)
 }
 
 fn timeouts(count: usize) -> Vec<PingMeasurement> {
     (0..count).map(|_| PingMeasurement::Timeout).collect()
-}
-
-fn url_encode(value: &str) -> String {
-    value
-        .bytes()
-        .flat_map(|byte| match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                vec![byte as char]
-            }
-            _ => format!("%{byte:02X}").chars().collect(),
-        })
-        .collect()
 }
 
 #[cfg(test)]
@@ -299,25 +308,41 @@ mod tests {
     }
 
     #[test]
-    fn temporary_config_has_no_tun_and_unique_safe_tags() {
+    fn temporary_config_has_local_proxies_and_unique_safe_tags() {
         let targets = vec![
             PingTarget {
                 id: "one".into(),
-                outbound: json!({"type":"trojan", "tag":"proxy", "server":"one.example", "server_port":443, "password":"secret"}),
+                outbound: json!({"protocol":"trojan", "tag":"proxy", "settings":{"servers":[{"address":"one.example","port":443,"password":"secret"}]}}),
             },
             PingTarget {
                 id: "two".into(),
-                outbound: json!({"type":"vless", "tag":"proxy", "server":"two.example", "server_port":443, "uuid":"uuid"}),
+                outbound: json!({"protocol":"vless", "tag":"proxy", "settings":{"vnext":[{"address":"two.example","port":443,"users":[{"id":"uuid","encryption":"none"}]}]}}),
             },
         ];
-        let config = temporary_config(&targets, 12345, "temporary-secret");
-        assert_eq!(config["inbounds"], json!([]));
-        assert_eq!(config["log"]["level"], "info");
+        let config = temporary_config(&targets, &[12345, 12346]);
+        assert_eq!(config["inbounds"][0]["listen"], "127.0.0.1");
+        assert_eq!(config["inbounds"][1]["tag"], "ping-in-1");
+        assert_eq!(config["log"]["loglevel"], "info");
+        assert_eq!(config["dns"]["servers"][0], "localhost");
         assert_eq!(config["outbounds"][0]["tag"], "ping-0");
         assert_eq!(config["outbounds"][1]["tag"], "ping-1");
+        assert_eq!(config["routing"]["rules"][0]["outboundTag"], "ping-0");
+        assert_eq!(config["routing"]["rules"][1]["outboundTag"], "ping-1");
+    }
+
+    #[test]
+    fn tcp_ping_reads_xray_outbound_endpoint() {
         assert_eq!(
-            config["experimental"]["clash_api"]["external_controller"],
-            "127.0.0.1:12345"
+            endpoint(
+                &json!({"protocol":"vless","settings":{"vnext":[{"address":"example.com","port":443}]}})
+            ),
+            Some(("example.com".into(), 443))
+        );
+        assert_eq!(
+            endpoint(
+                &json!({"protocol":"trojan","settings":{"servers":[{"address":"example.org","port":8443}]}})
+            ),
+            Some(("example.org".into(), 8443))
         );
     }
 

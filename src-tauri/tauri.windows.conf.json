@@ -1,1 +1,12 @@
-{ "bundle": { "targets": ["nsis"] } }
+{
+  "bundle": {
+    "targets": ["nsis"],
+    "resources": {
+      "../LICENSE": "LICENSE",
+      "../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
+      "binaries/Xray-LICENSE": "Xray-LICENSE",
+      "binaries/wintun.dll": "wintun.dll",
+      "binaries/LICENSE-Wintun": "LICENSE-Wintun"
+    }
+  }
+}

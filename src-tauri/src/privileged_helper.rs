@@ -20,7 +20,7 @@ fn run_with_control<R: std::io::Read + Send + 'static>(
         time::{Duration, Instant},
     };
     let (tx, rx) = mpsc::channel();
-    // stdin is not inherited by sing-box. EOF survives a GUI crash or forced exit.
+    // stdin is not inherited by Xray. EOF survives a GUI crash or forced exit.
     thread::spawn(move || {
         let mut bytes = [0u8; 32];
         while let Ok(n) = input.read(&mut bytes) {
@@ -55,7 +55,7 @@ fn run_with_control<R: std::io::Read + Send + 'static>(
     }
     let mut child = command
         .spawn()
-        .map_err(|e| format!("Could not start sing-box: {e}"))?;
+        .map_err(|e| format!("Could not start Xray: {e}"))?;
     loop {
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
             return Ok(status.code().unwrap_or(1));
@@ -71,13 +71,13 @@ fn run_with_control<R: std::io::Read + Send + 'static>(
                         return if status.success() {
                             Ok(0)
                         } else {
-                            Err(format!("sing-box exited during shutdown ({status}); route and DNS cleanup not confirmed"))
+                            Err(format!("Xray exited during shutdown ({status}); route and DNS cleanup not confirmed"))
                         };
                     }
                     if Instant::now() >= deadline {
                         child.kill().map_err(|e| e.to_string())?;
                         child.wait().map_err(|e| e.to_string())?;
-                        return Err("sing-box did not exit gracefully and was killed; route and DNS cleanup not confirmed".into());
+                        return Err("Xray did not exit gracefully and was killed; route and DNS cleanup not confirmed".into());
                     }
                     thread::sleep(Duration::from_millis(30));
                 }

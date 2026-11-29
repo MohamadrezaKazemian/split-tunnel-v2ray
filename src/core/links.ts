@@ -1,5 +1,6 @@
 export type Outbound = Record<string, unknown> & { type: string; tag: 'proxy'; server: string; server_port: number };
 export interface Profile { name: string; outbound: Outbound }
+export interface SubscriptionParseResult { profiles: Profile[]; skipped: { line: number; reason: string }[] }
 
 function decode64(value: string): string {
   try {
@@ -20,11 +21,19 @@ function port(value: unknown): number {
 function base(type: string, server: string, serverPort: unknown): Outbound {
   return { type, tag: 'proxy', server: required(server, 'server').replace(/^\[|\]$/g, ''), server_port: port(serverPort) };
 }
-function transport(type: string, path?: string | null, host?: string | null, service?: string | null): Record<string, unknown> | undefined {
+function transport(type: string, path?: string | null, host?: string | null, service?: string | null, mode?: string | null, extra?: string | null): Record<string, unknown> | undefined {
   if (!type || type === 'tcp') return undefined;
   if (type === 'ws') return { type: 'ws', ...(path ? { path } : {}), ...(host ? { headers: { Host: host } } : {}) };
   if (type === 'grpc') return { type: 'grpc', ...(service ? { service_name: service } : {}) };
   if (type === 'http' || type === 'h2') return { type: 'http', ...(path ? { path } : {}), ...(host ? { host: host.split(',') } : {}) };
+  if (type === 'xhttp') {
+    let parsedExtra: unknown;
+    if (extra) {
+      try { parsedExtra = JSON.parse(extra); } catch { throw new Error('Invalid XHTTP extra data'); }
+      if (!parsedExtra || typeof parsedExtra !== 'object' || Array.isArray(parsedExtra)) throw new Error('Invalid XHTTP extra data');
+    }
+    return { type: 'xhttp', ...(path ? { path } : {}), ...(host ? { host } : {}), ...(mode ? { mode } : {}), ...(parsedExtra ? { extra: parsedExtra } : {}) };
+  }
   throw new Error(`Unsupported transport: ${type}`);
 }
 function tls(security: string, serverName?: string | null, fingerprint?: string | null, publicKey?: string | null, shortId?: string | null): Record<string, unknown> | undefined {
@@ -74,6 +83,7 @@ function parseShadowsocks(input: string): Profile {
 }
 export function parseLink(input: string): Profile {
   input = input.trim();
+  input = input.replace(/^[^:\r\n]*\s*:\s*(?=(?:vless|vmess|trojan|ss):\/\/)/i, '');
   if (input.startsWith('vmess://')) return parseVmess(input);
   if (input.startsWith('ss://')) return parseShadowsocks(input);
   let u: URL;
@@ -83,19 +93,39 @@ export function parseLink(input: string): Profile {
   const outbound = base(type, u.hostname, u.port);
   const credential = required(decodeURIComponent(u.username), type === 'vless' ? 'UUID' : 'password');
   if (u.password) throw new Error('Unexpected password field');
-  if (type === 'vless') { outbound.uuid = credential; const flow = u.searchParams.get('flow'); if (flow) outbound.flow = flow; }
+  if (type === 'vless') {
+    outbound.uuid = credential;
+    outbound.encryption = u.searchParams.get('encryption') || 'none';
+    const flow = u.searchParams.get('flow');
+    if (flow) outbound.flow = flow;
+  }
   else outbound.password = credential;
   const p = u.searchParams;
-  const t = transport(p.get('type') || 'tcp', p.get('path'), p.get('host'), p.get('serviceName'));
+  const t = transport(p.get('type') || 'tcp', p.get('path'), p.get('host'), p.get('serviceName'), p.get('mode'), p.get('extra'));
   const s = tls(p.get('security') || (type === 'trojan' ? 'tls' : ''), p.get('sni') || u.hostname, p.get('fp'), p.get('pbk'), p.get('sid'));
+  if (type === 'vless') {
+    const packetEncoding = p.get('packetEncoding') || p.get('packet_encoding');
+    if (packetEncoding && packetEncoding !== 'xudp' && packetEncoding !== 'packetaddr') throw new Error(`Unsupported packet encoding: ${packetEncoding}`);
+    if (packetEncoding) outbound.packet_encoding = packetEncoding;
+  }
   if (t) outbound.transport = t;
   if (s) outbound.tls = s;
   return { name: u.hash ? decodeURIComponent(u.hash.slice(1)) : outbound.server, outbound };
 }
-export function parseSubscription(body: string): Profile[] {
+export function parseSubscription(body: string): SubscriptionParseResult {
   let content = body.trim().replace(/^\uFEFF/, '');
   if (!/^(vless|vmess|trojan|ss):\/\//m.test(content)) content = decode64(content);
-  const lines = content.split(/\r?\n/).map(x => x.trim()).filter(x => x && !x.startsWith('#'));
+  const lines = content.split(/\r?\n/).map((value, index) => ({ line: index + 1, value: value.trim() })).filter(x => x.value && !x.value.startsWith('#'));
   if (!lines.length) throw new Error('Subscription contains no links');
-  return lines.map((line, i) => { try { return parseLink(line); } catch (e) { throw new Error(`Subscription line ${i + 1}: ${e instanceof Error ? e.message : String(e)}`); } });
+  const profiles: Profile[] = [];
+  const skipped: SubscriptionParseResult['skipped'] = [];
+  for (const { line, value } of lines) {
+    try { profiles.push(parseLink(value)); }
+    catch (e) { skipped.push({ line, reason: e instanceof Error ? e.message : String(e) }); }
+  }
+  if (!profiles.length) {
+    const details = skipped.map(item => `line ${item.line}: ${item.reason}`).join('; ');
+    throw new Error(`Subscription contains no supported proxy links${details ? `: ${details}` : ''}`);
+  }
+  return { profiles, skipped };
 }

@@ -27,8 +27,13 @@
     "active": true,
     "createUpdaterArtifacts": false,
     "externalBin": [
-      "binaries/sing-box"
+      "binaries/xray"
     ],
+    "resources": {
+      "../LICENSE": "LICENSE",
+      "../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
+      "binaries/Xray-LICENSE": "Xray-LICENSE"
+    },
     "icon": [
       "icons/icon.png",
       "icons/icon.ico"

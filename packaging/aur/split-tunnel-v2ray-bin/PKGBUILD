@@ -47,7 +47,7 @@ package() {
   }
 
   # Install the upstream Debian payload verbatim: the GUI and its bundled
-  # sing-box sidecar must remain adjacent in /usr/bin for engine discovery.
+  # Xray sidecar must remain adjacent in /usr/bin for engine discovery.
   bsdtar -xOf "${srcdir}/${_deb}" "${data_archive}" | bsdtar -x -C "${pkgdir}"
 
   install -Dm644 "${srcdir}/LICENSE" \
@@ -55,9 +55,8 @@ package() {
   install -Dm644 "${srcdir}/THIRD_PARTY_NOTICES.md" \
     "${pkgdir}/usr/share/licenses/${pkgname}/THIRD_PARTY_NOTICES.md"
 
-  # The bundled sing-box binary is unmodified GPL-3.0-or-later software.
-  # Source: https://github.com/SagerNet/sing-box/tree/v1.14.4
+  # Xray-core is distributed under MPL-2.0; see THIRD_PARTY_NOTICES.md.
 }
 
 # On first connection the app requests administrator privileges through
-# polkit (pkexec) so sing-box can create its TUN interface.
+# polkit (pkexec) so Xray can create its TUN interface.

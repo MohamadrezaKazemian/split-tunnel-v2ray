@@ -3,11 +3,11 @@ default-run = "split-tunnel-backend"
 name = "split-tunnel-backend"
 version = "0.2.3"
 edition = "2021"
-description = "Desktop process-based split tunneling using sing-box and Tauri"
+description = "Desktop process-based split tunneling using Xray and Tauri"
 license = "MIT"
 repository = "https://github.com/MohamadrezaKazemian/split-tunnel-v2ray"
 homepage = "https://github.com/MohamadrezaKazemian/split-tunnel-v2ray"
-keywords = ["tauri", "split-tunneling", "sing-box", "proxy"]
+keywords = ["tauri", "split-tunneling", "xray", "proxy"]
 authors = ["Mohkeys"]
 
 [lib]
@@ -42,7 +42,6 @@ serde_json = "1"
 sysinfo = "0.33"
 shell-words = "1"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
-getrandom = "0.2"
 regex = "1"
 semver = "1"
 tauri-plugin-updater = "2"

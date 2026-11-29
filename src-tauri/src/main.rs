@@ -11,6 +11,8 @@ struct Event {
 struct AppState {
     service: Service,
     data_file: PathBuf,
+    #[cfg(windows)]
+    wintun_resource: PathBuf,
     installed_cache: std::sync::Arc<
         std::sync::OnceLock<Vec<split_tunnel_backend::installed_apps::InstalledApp>>,
     >,
@@ -30,8 +32,7 @@ fn protect_processes(
     engine: &std::path::Path,
     app: &std::path::Path,
 ) -> Result<(), String> {
-    let mut expressions = Vec::new();
-    let mut names = Vec::new();
+    let mut processes = Vec::new();
     for path in [engine, app] {
         let raw = path.to_str().ok_or("Executable path is not valid UTF-8")?;
         let normalized = if cfg!(windows) {
@@ -43,66 +44,29 @@ fn protect_processes(
         } else {
             raw.to_owned()
         };
-        let raw = normalized.as_str();
-        let escaped: String = raw
-            .chars()
-            .flat_map(|c| {
-                if "\\.+*?()|[]{}^$".contains(c) {
-                    vec!['\\', c]
-                } else {
-                    vec![c]
-                }
-            })
-            .collect();
-        expressions.push(format!(
-            "{}^{}$",
-            if cfg!(windows) { "(?i)" } else { "" },
-            escaped
-        ));
+        processes.push(normalized.replace('\\', "/"));
         if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-            names.push(name.to_owned());
+            processes.push(name.to_owned());
         }
     }
     let route = config
-        .pointer_mut("/route/rules")
+        .pointer_mut("/routing/rules")
         .and_then(|v| v.as_array_mut())
         .ok_or("Missing route rules")?;
-    route.insert(0, serde_json::json!({"process_path_regex": expressions, "action":"route", "outbound":"direct"}));
     route.insert(
         0,
-        serde_json::json!({"process_name": names, "action":"route", "outbound":"direct"}),
-    );
-    let dns = config
-        .pointer_mut("/dns/rules")
-        .and_then(|v| v.as_array_mut())
-        .ok_or("Missing DNS rules")?;
-    dns.insert(
-        0,
-        serde_json::json!({"process_path_regex": expressions, "action":"route", "server":"local"}),
-    );
-    dns.insert(
-        0,
-        serde_json::json!({"process_name": names, "action":"route", "server":"local"}),
+        serde_json::json!({"type":"field","process":processes,"outboundTag":"direct"}),
     );
     Ok(())
 }
 
-// A dual-stack TUN makes IPv6 look available even on IPv4-only networks.
-// Preserve fake-IP DNS for selected apps, but don't hand unusable AAAA
-// answers to unmatched apps when the physical network has no IPv6 route.
+// Avoid advertising IPv6 to direct-mode apps when the host has no IPv6 route.
 #[cfg(target_os = "linux")]
 fn avoid_unusable_direct_ipv6(config: &mut serde_json::Value, has_ipv6: bool) {
-    if has_ipv6 || config.pointer("/route/final").and_then(|v| v.as_str()) != Some("direct") {
+    if has_ipv6 || config.pointer("/outbounds/0/tag").and_then(|v| v.as_str()) != Some("direct") {
         return;
     }
-    if let Some(rules) = config
-        .pointer_mut("/dns/rules")
-        .and_then(|v| v.as_array_mut())
-    {
-        rules.push(
-            serde_json::json!({"query_type":["AAAA"],"action":"predefined","rcode":"NOERROR"}),
-        );
-    }
+    config["dns"]["queryStrategy"] = "UseIPv4".into();
 }
 
 #[cfg(target_os = "linux")]
@@ -125,6 +89,25 @@ async fn connect(
     binary: Option<String>,
 ) -> Result<(), String> {
     let binary = split_tunnel_backend::engine::resolve_engine(binary.as_deref())?;
+    #[cfg(windows)]
+    {
+        let source = if cfg!(debug_assertions) {
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("binaries")
+                .join("wintun.dll")
+        } else {
+            state.wintun_resource.clone()
+        };
+        if !source.is_file() {
+            return Err("Wintun runtime missing, run pnpm setup:engine".into());
+        }
+        let data_dir = state
+            .data_file
+            .parent()
+            .ok_or("Could not locate application data directory")?;
+        std::fs::create_dir_all(data_dir).map_err(|e| e.to_string())?;
+        std::fs::copy(source, data_dir.join("wintun.dll")).map_err(|e| e.to_string())?;
+    }
     let own_exe = std::env::current_exe().map_err(|e| e.to_string())?;
     protect_processes(&mut config, &binary, &own_exe)?;
     #[cfg(target_os = "linux")]
@@ -134,35 +117,61 @@ async fn connect(
     #[cfg(windows)]
     if let Some(inbounds) = config.get_mut("inbounds").and_then(|v| v.as_array_mut()) {
         for inbound in inbounds {
-            if inbound.get("type").and_then(|v| v.as_str()) == Some("tun") {
+            if inbound.get("protocol").and_then(|v| v.as_str()) == Some("tun") {
                 let timestamp = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .unwrap_or_default()
                     .as_millis();
-                inbound["interface_name"] =
+                inbound["settings"]["name"] =
                     format!("SplitTunnel-{}-{timestamp}", std::process::id()).into();
+                inbound["settings"]["autoSystemWfpBlockLeak"] =
+                    serde_json::json!(["dns", "misconfigtun"]);
+            }
+        }
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(inbounds) = config.get_mut("inbounds").and_then(|v| v.as_array_mut()) {
+        for inbound in inbounds {
+            if inbound.get("protocol").and_then(|v| v.as_str()) == Some("tun") {
+                inbound["settings"]["autoSystemDnsToGateway"] = true.into();
             }
         }
     }
     let level = config
-        .pointer("/log/level")
+        .pointer("/log/loglevel")
         .and_then(|v| v.as_str())
         .unwrap_or("info");
-    let engine_level = if level == "trace" || level == "debug" {
-        level
-    } else {
-        "info"
-    }
-    .to_string();
-    config["log"]["level"] = engine_level.into();
-    let controller_port = split_tunnel_backend::ping::reserve_loopback_port()
-        .map_err(|_| "Could not reserve the local ping controller port")?;
-    let controller_secret = split_tunnel_backend::ping::random_secret()
-        .map_err(|_| "Could not create the local ping controller secret")?;
-    config["experimental"]["clash_api"] = serde_json::json!({
-        "external_controller": format!("127.0.0.1:{controller_port}"),
-        "secret": controller_secret,
-    });
+    let engine_level = match level {
+        "trace" | "debug" => "debug",
+        "info" => "info",
+        "warn" => "warning",
+        _ => "error",
+    };
+    config["log"]["loglevel"] = engine_level.into();
+    let ping_port = split_tunnel_backend::ping::reserve_loopback_port()
+        .map_err(|_| "Could not reserve the local ping proxy port")?;
+    config["inbounds"]
+        .as_array_mut()
+        .ok_or("Missing Xray inbounds")?
+        .push(serde_json::json!({
+            "tag":"ping-in",
+            "listen":"127.0.0.1",
+            "port":ping_port,
+            "protocol":"http",
+            "settings":{}
+        }));
+    config
+        .pointer_mut("/routing/rules")
+        .and_then(|rules| rules.as_array_mut())
+        .ok_or("Missing Xray routing rules")?
+        .insert(
+            0,
+            serde_json::json!({
+                "type":"field",
+                "inboundTag":["ping-in"],
+                "outboundTag":"proxy"
+            }),
+        );
     let service = state.service.clone();
     tauri::async_runtime::spawn_blocking(move || {
         reply(&service, |reply| Request::Connect {
@@ -505,11 +514,11 @@ fn main() {
                 if args[1] == "--privileged-appimage-supervisor" && args[2] == "--bundled-engine" {
                     match std::env::current_exe()
                         .ok()
-                        .and_then(|p| p.parent().map(|dir| dir.join("sing-box")))
+                        .and_then(|p| p.parent().map(|dir| dir.join("xray")))
                     {
                         Some(path) => path,
                         None => {
-                            eprintln!("Could not locate bundled sing-box");
+                            eprintln!("Could not locate bundled Xray");
                             std::process::exit(2);
                         }
                     }
@@ -547,8 +556,10 @@ fn main() {
                 }
             });
             let dir = app.path().app_data_dir()?;
+            #[cfg(windows)]
+            let wintun_resource = app.path().resource_dir()?.join("wintun.dll");
             let handle = app.handle().clone();
-            let service = Service::new(dir.join("sing-box.pid"), move |status, logs| {
+            let service = Service::new(dir.join("xray.pid"), move |status, logs| {
                 let _ = handle.emit(
                     "tunnel-status",
                     Event {
@@ -560,6 +571,8 @@ fn main() {
             app.manage(AppState {
                 service,
                 data_file: dir.join("data.json"),
+                #[cfg(windows)]
+                wintun_resource,
                 installed_cache: Default::default(),
             });
             Ok(())
@@ -597,38 +610,32 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn ipv4_only_network_suppresses_only_unmatched_ipv6_dns() {
-        let original = serde_json::json!({"route":{"final":"direct"},"dns":{"rules":[{"process_name":["firefox"],"query_type":["A","AAAA"],"action":"route","server":"fakeip"}]}});
+        let original =
+            serde_json::json!({"outbounds":[{"tag":"direct"}],"dns":{"queryStrategy":"UseSystem"}});
         let mut ipv4 = original.clone();
         super::avoid_unusable_direct_ipv6(&mut ipv4, false);
-        assert_eq!(ipv4["dns"]["rules"][0]["server"], "fakeip");
-        assert_eq!(
-            ipv4["dns"]["rules"][1],
-            serde_json::json!({"query_type":["AAAA"],"action":"predefined","rcode":"NOERROR"})
-        );
+        assert_eq!(ipv4["dns"]["queryStrategy"], "UseIPv4");
         let mut ipv6 = original.clone();
         super::avoid_unusable_direct_ipv6(&mut ipv6, true);
         assert_eq!(ipv6, original);
-        let mut whole = original.clone();
-        whole["route"]["final"] = "proxy".into();
+        let mut whole =
+            serde_json::json!({"outbounds":[{"tag":"proxy"}],"dns":{"queryStrategy":"UseSystem"}});
         let expected = whole.clone();
         super::avoid_unusable_direct_ipv6(&mut whole, false);
         assert_eq!(whole, expected);
     }
     #[test]
     fn safety_rules_precede_broad_user_rules_for_route_and_dns() {
-        let mut config = serde_json::json!({"route":{"rules":[{"process_path_regex":["(?i).*"],"action":"route","outbound":"proxy"}]},"dns":{"rules":[{"process_path_regex":["(?i).*"],"action":"route","server":"remote"}]}});
-        let engine = std::path::Path::new("/opt/example/sing+box");
+        let mut config = serde_json::json!({"routing":{"rules":[{"type":"field","process":[".*"],"outboundTag":"proxy"}]}});
+        let engine = std::path::Path::new("/opt/example/xray+core");
         let app = std::path::Path::new("/opt/example/app");
         super::protect_processes(&mut config, engine, app).unwrap();
-        assert_eq!(config["route"]["rules"][0]["outbound"], "direct");
-        assert_eq!(config["route"]["rules"][1]["outbound"], "direct");
-        assert_eq!(config["dns"]["rules"][0]["server"], "local");
-        assert_eq!(config["dns"]["rules"][1]["server"], "local");
-        assert!(config["route"]["rules"][1]["process_path_regex"][0]
-            .as_str()
-            .unwrap()
-            .contains("sing\\+box"));
-        assert_eq!(config["route"]["rules"][2]["outbound"], "proxy");
+        assert_eq!(config["routing"]["rules"][0]["outboundTag"], "direct");
+        assert_eq!(
+            config["routing"]["rules"][0]["process"][0],
+            "/opt/example/xray+core"
+        );
+        assert_eq!(config["routing"]["rules"][1]["outboundTag"], "proxy");
     }
     use super::*;
     use std::io::{Read, Write};
