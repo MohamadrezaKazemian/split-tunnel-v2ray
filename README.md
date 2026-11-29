@@ -38,13 +38,13 @@ Windows builds are experimental.
 
 | OS and format | Download | Which should I pick? |
 | --- | --- | --- |
-| Linux x64, Debian package | [split-tunnel-v2ray_0.2.3_linux_amd64.deb](https://github.com/MohamadrezaKazemian/split-tunnel-v2ray/releases/download/v0.2.3/split-tunnel-v2ray_0.2.3_linux_amd64.deb) | Install on Debian or Ubuntu. |
-| Linux x64, AppImage | [split-tunnel-v2ray_0.2.3_linux_amd64.AppImage](https://github.com/MohamadrezaKazemian/split-tunnel-v2ray/releases/download/v0.2.3/split-tunnel-v2ray_0.2.3_linux_amd64.AppImage) | Run without installing; make the file executable first. |
-| Arch Linux x64 | [split-tunnel-v2ray_0.2.3_linux_x86_64.pkg.tar.zst](https://github.com/MohamadrezaKazemian/split-tunnel-v2ray/releases/download/v0.2.3/split-tunnel-v2ray_0.2.3_linux_x86_64.pkg.tar.zst) | Install with `sudo pacman -U ./split-tunnel-v2ray_0.2.3_linux_x86_64.pkg.tar.zst`. AUR support is coming. |
-| Windows x64, installer | [split-tunnel-v2ray_0.2.3_windows_x64-setup.exe](https://github.com/MohamadrezaKazemian/split-tunnel-v2ray/releases/download/v0.2.3/split-tunnel-v2ray_0.2.3_windows_x64-setup.exe) | Use the installer for normal setup. |
-| Windows x64, portable | [split-tunnel-v2ray_0.2.3_windows_x64-portable.zip](https://github.com/MohamadrezaKazemian/split-tunnel-v2ray/releases/download/v0.2.3/split-tunnel-v2ray_0.2.3_windows_x64-portable.zip) | Extract and run without installation; administrator access and WebView2 are still required. |
+| Linux x64, Debian package | [split-tunnel-v2ray_0.3.0_linux_amd64.deb](https://github.com/MohamadrezaKazemian/split-tunnel-v2ray/releases/download/v0.3.0/split-tunnel-v2ray_0.3.0_linux_amd64.deb) | Install on Debian or Ubuntu. |
+| Linux x64, AppImage | [split-tunnel-v2ray_0.3.0_linux_amd64.AppImage](https://github.com/MohamadrezaKazemian/split-tunnel-v2ray/releases/download/v0.3.0/split-tunnel-v2ray_0.3.0_linux_amd64.AppImage) | Run without installing; make the file executable first. |
+| Arch Linux x64 | [split-tunnel-v2ray_0.3.0_linux_x86_64.pkg.tar.zst](https://github.com/MohamadrezaKazemian/split-tunnel-v2ray/releases/download/v0.3.0/split-tunnel-v2ray_0.3.0_linux_x86_64.pkg.tar.zst) | Install with `sudo pacman -U ./split-tunnel-v2ray_0.3.0_linux_x86_64.pkg.tar.zst`. AUR support is coming. |
+| Windows x64, installer | [split-tunnel-v2ray_0.3.0_windows_x64-setup.exe](https://github.com/MohamadrezaKazemian/split-tunnel-v2ray/releases/download/v0.3.0/split-tunnel-v2ray_0.3.0_windows_x64-setup.exe) | Use the installer for normal setup. |
+| Windows x64, portable | [split-tunnel-v2ray_0.3.0_windows_x64-portable.zip](https://github.com/MohamadrezaKazemian/split-tunnel-v2ray/releases/download/v0.3.0/split-tunnel-v2ray_0.3.0_windows_x64-portable.zip) | Extract and run without installation; administrator access and WebView2 are still required. |
 
-Verify downloads using [SHA256SUMS.txt](https://github.com/MohamadrezaKazemian/split-tunnel-v2ray/releases/download/v0.2.3/SHA256SUMS.txt).
+Verify downloads using [SHA256SUMS.txt](https://github.com/MohamadrezaKazemian/split-tunnel-v2ray/releases/download/v0.3.0/SHA256SUMS.txt).
 
 ## Usage
 
@@ -114,7 +114,7 @@ sudo apt install ./src-tauri/target/release/bundle/deb/*.deb
 The release executable is also available at `src-tauri/target/release/split-tunnel-backend`. Keep the `xray` sidecar next to it if running the executable outside the package. To verify the package contains both files, replace the example filename with the generated package for your architecture:
 
 ```sh
-dpkg-deb -c "src-tauri/target/release/bundle/deb/Split Tunnel_0.2.3_amd64.deb" | grep -E 'usr/bin/(split-tunnel-backend|xray)$'
+dpkg-deb -c "src-tauri/target/release/bundle/deb/Split Tunnel_0.3.0_amd64.deb" | grep -E 'usr/bin/(split-tunnel-backend|xray)$'
 ```
 
 Both executables should be listed next to each other. To compare the packaged sidecar with the setup download, pipe `dpkg-deb --fsys-tarfile <package>` into `tar -xOf - usr/bin/xray | sha256sum` and compare it with `sha256sum src-tauri/binaries/xray-<target-triple>`.
