@@ -14,7 +14,7 @@ await writeFile('src-tauri/icons/icon.ico', Buffer.from('AAABAAEAICAAAAEAIABoAAA
 
 const version = '26.11.9';
 const builds = {
-  'linux-x64': ['linux', '64', 'b651f7e1d9966ee2c1b1ee8bf8b52c72771824d3065dce96bbc8bcc19ed95f82'],
+  'linux-x64': ['linux', '64', 'b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82'],
   'linux-arm64': ['linux', 'arm64-v8a', '64ed6858982a7f5eb85d88b811089063bd4f17561f4c8f44e0f1dc8e6f6430be'],
   'win32-x64': ['windows', '64', '1262522266337b824f07beb8e1375786b437683b3890105469088f8e17e0a69d'],
   'win32-arm64': ['windows', 'arm64-v8a', '9fdd48ff890e54ffdc37f92df9037c940fe4d4f914755b70cc644b97e9678a83'],
