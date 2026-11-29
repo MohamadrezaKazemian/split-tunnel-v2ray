@@ -57,13 +57,24 @@ async function extract(archivePath, archiveMember, outputPath) {
 }
 try {
   const url = `https://github.com/XTLS/Xray-core/releases/download/v${version}/${name}${extension}`;
+  const maxAttempts = 3;
+  let actualHash = '';
   console.log(`Downloading ${name}${extension}…`);
-  const response = await fetch(url, { signal: AbortSignal.timeout(180_000), headers: { 'user-agent': 'split-tunnel-engine-setup' } });
-  if (!response.ok || !response.body) throw new Error(`Download failed: HTTP ${response.status}`);
-  await pipeline(Readable.fromWeb(response.body), createWriteStream(archive, { flags: 'wx' }));
-  const hash = createHash('sha256');
-  for await (const chunk of createReadStream(archive)) hash.update(chunk);
-  if (hash.digest('hex') !== expectedHash) throw new Error('SHA-256 checksum mismatch; refusing to install the engine');
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    await unlink(archive).catch(() => {});
+    const response = await fetch(url, { signal: AbortSignal.timeout(180_000), headers: { 'user-agent': 'split-tunnel-engine-setup' } });
+    if (!response.ok || !response.body) throw new Error(`Download failed: HTTP ${response.status}`);
+    await pipeline(Readable.fromWeb(response.body), createWriteStream(archive, { flags: 'wx' }));
+    const hash = createHash('sha256');
+    for await (const chunk of createReadStream(archive)) hash.update(chunk);
+    actualHash = hash.digest('hex');
+    if (actualHash === expectedHash) break;
+    if (attempt < maxAttempts) {
+      console.warn(`SHA-256 checksum mismatch on download ${attempt}/${maxAttempts}; retrying`);
+      await new Promise(resolveDelay => setTimeout(resolveDelay, attempt * 500));
+    }
+  }
+  if (actualHash !== expectedHash) throw new Error(`SHA-256 checksum mismatch; expected ${expectedHash}, got ${actualHash}; refusing to install the engine`);
   await extract(archive, member, tempBinary);
   await extract(archive, 'LICENSE', tempXrayLicense);
   if (os === 'windows') {
