@@ -46,14 +46,16 @@ const destinations = [
   ] : []),
 ];
 async function extract(archivePath, archiveMember, outputPath) {
-  const tar = spawn('tar', ['-xOf', archivePath, archiveMember], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const extractor = os === 'linux' ? 'unzip' : 'tar';
+  const args = os === 'linux' ? ['-p', archivePath, archiveMember] : ['-xOf', archivePath, archiveMember];
+  const child = spawn(extractor, args, { stdio: ['ignore', 'pipe', 'pipe'] });
   let errorOutput = '';
-  tar.stderr.on('data', chunk => { errorOutput += chunk.toString(); });
+  child.stderr.on('data', chunk => { errorOutput += chunk.toString(); });
   const exit = new Promise((resolveExit, reject) => {
-    tar.once('error', reject);
-    tar.once('close', code => code === 0 ? resolveExit() : reject(new Error(`Could not extract ${archiveMember}: ${errorOutput.trim()}`)));
+    child.once('error', reject);
+    child.once('close', code => code === 0 ? resolveExit() : reject(new Error(`Could not extract ${archiveMember} using ${extractor}: ${errorOutput.trim()}`)));
   });
-  await Promise.all([pipeline(tar.stdout, createWriteStream(outputPath, { flags: 'wx' })), exit]);
+  await Promise.all([pipeline(child.stdout, createWriteStream(outputPath, { flags: 'wx' })), exit]);
 }
 try {
   const url = `https://github.com/XTLS/Xray-core/releases/download/v${version}/${name}${extension}`;
