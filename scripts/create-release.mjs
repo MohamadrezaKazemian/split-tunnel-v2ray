@@ -7,7 +7,7 @@ const files = ['package.json', 'src-tauri/tauri.conf.json', 'src-tauri/Cargo.tom
 
 try {
   const version = process.argv[2];
-  if (process.argv.length !== 3 || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version ?? '')) throw new Error('Provide a stable version, for example: pnpm release 0.2.3');
+  if (process.argv.length !== 3 || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version ?? '')) throw new Error('Provide a stable version, for example: pnpm release <new-version>');
   const current = JSON.parse(read('package.json')).version;
   const oldParts = current.split('.').map(Number), newParts = version.split('.').map(Number);
   if (newParts.every((n, i) => n === oldParts[i]) || !newParts.some((n, i) => n > oldParts[i] && newParts.slice(0, i).every((v, j) => v === oldParts[j]))) throw new Error(`Version must be greater than ${current}.`);
@@ -38,7 +38,7 @@ try {
   for (const path of ['README.md', '.github/RELEASE_NOTES.md']) contents.set(path, contents.get(path).replaceAll(current, version));
   for (const [path, text] of contents) writeFileSync(path, text);
   run('git', ['add', '--', ...files]);
-  run('git', ['commit', '-m', `Release ${tag}`]);
+  run('git', ['commit', '-m', `Release ${tag}`, '-m', 'Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>']);
   run('git', ['tag', '-a', tag, '-m', `Release ${tag}`]);
   console.log(`Pushing ${tag} and the release commit...`);
   run('git', ['push', '--atomic', 'origin', `HEAD:refs/heads/${branch}`, `refs/tags/${tag}`], { stdio: 'inherit' });

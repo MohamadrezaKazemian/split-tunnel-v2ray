@@ -64,7 +64,7 @@ Supply your own proxy link or subscription, select applications when using a spl
 
 Release builds require `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` as GitHub Actions secrets. The release workflow signs the AppImage and NSIS installer, publishes their `.sig` files and a version-specific `latest.json`, and includes those assets in `SHA256SUMS.txt`. The configured public key verifies updates; never add the signing private key to the repository. Real published-release upgrades and Windows elevated updates have not been tested yet.
 
-To publish a new release, review `.github/RELEASE_NOTES.md`, commit and push all changes, then run `pnpm release 0.2.3` with the desired new version. The command updates version references, commits them, and pushes the branch and tag to `origin`. GitHub Actions builds and publishes Linux x64 Debian, AppImage, Arch and Windows x64 installer and portable assets after all release jobs succeed. It does not build macOS or other architectures. Monitor progress with `gh run list --workflow release.yml`. A clean working tree, authenticated GitHub CLI, and the signing secrets above are required.
+To publish a new release, review `.github/RELEASE_NOTES.md`, commit and push all changes, then run `pnpm release <new-version>`. The command updates version references, commits them, and pushes the branch and tag to `origin`. GitHub Actions builds and publishes Linux x64 Debian, AppImage, Arch and Windows x64 installer and portable assets after all release jobs succeed. It does not build macOS or other architectures. Monitor progress with `gh run list --workflow release.yml`. A clean working tree, authenticated GitHub CLI, and the signing secrets above are required.
 
 ## Build from source
 
