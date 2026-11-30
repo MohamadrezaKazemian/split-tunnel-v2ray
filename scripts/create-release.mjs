@@ -38,7 +38,7 @@ try {
   for (const path of ['README.md', '.github/RELEASE_NOTES.md']) contents.set(path, contents.get(path).replaceAll(current, version));
   for (const [path, text] of contents) writeFileSync(path, text);
   run('git', ['add', '--', ...files]);
-  run('git', ['commit', '-m', `Release ${tag}`, '-m', 'Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>']);
+  run('git', ['commit', '-m', `Release ${tag}`]);
   run('git', ['tag', '-a', tag, '-m', `Release ${tag}`]);
   console.log(`Pushing ${tag} and the release commit...`);
   run('git', ['push', '--atomic', 'origin', `HEAD:refs/heads/${branch}`, `refs/tags/${tag}`], { stdio: 'inherit' });
